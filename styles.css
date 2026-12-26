@@ -548,3 +548,10 @@ button:disabled { opacity: .45; }
 .filtro-fecha label { margin: 0; font-size: 14px; font-weight: 800; white-space: nowrap; }
 .filtro-fecha input { flex: 1; margin: 0; }
 .dosis-unidad { font-size: 0.45em; letter-spacing: 0; font-weight: 900; }
+
+/* Saltos de hoja del PDF clínico: cada mes empieza en su propia página. */
+.pdf-mes-nueva-hoja { break-before: page; page-break-before: always; }
+.pdf-fila-registro, .pdf-mes-encabezado, .pdf-tabla-mes thead, .pdf-tabla-mes tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}

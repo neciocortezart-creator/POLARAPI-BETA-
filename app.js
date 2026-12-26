@@ -1770,42 +1770,120 @@ function actualizarRecordatoriosUI() {
     if (txtToujeo) txtToujeo.innerText = numeroONull(config.toujeo) === null ? '—' : String(config.toujeo);
 }
 
-function generarPDFElite() {
-    const historial = leerHistorial();
-    
-    const opt = {
-      margin:       15,
-      filename:     'Reporte_Clinico_Polar.pdf',
-      image:        { type: 'jpeg', quality: 1 },
-      html2canvas:  { scale: 2, useCORS: true },
-      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
-    };
+const MESES_PDF = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-    const divPDF = document.createElement('div');
-    divPDF.style.padding = '10px';
-    divPDF.style.fontFamily = 'Nunito, sans-serif';
-    divPDF.style.color = '#2C3A40';
-    
-    let html = `<h1 style="color: #088387; text-align: center; font-size: 26px; margin-bottom: 5px; font-weight: 900; text-transform: uppercase;">Reporte Clínico Polar</h1>`;
-    html += `<p style="text-align: center; font-size: 13px; margin-bottom: 25px; color: #555;">Generado el: ${escapeHtml(new Date().toLocaleDateString())}</p>`;
-    
-    html += `<div style="background: #F0F6F7; padding: 16px; border-radius: 12px; margin-bottom: 25px; border-left: 6px solid #088387;">
-      <h3 style="color: #088387; margin-bottom: 12px; font-size: 18px; margin-top:0; font-weight: 900;">Esquema Médico Actual</h3>
-      <ul style="font-size: 14px; line-height: 1.6; list-style: none; padding: 0; margin: 0; font-weight: 700;">
-        <li><strong>Basal (Toujeo):</strong> ${escapeHtml(numeroONull(config.toujeo) === null ? '—' : config.toujeo)} U</li>
-        <li><strong>Factor de sensibilidad:</strong> Des: ${escapeHtml(config.fc.desayuno ?? '—')} | Colación: ${escapeHtml(config.fc.mpm ?? '—')} | Alm: ${escapeHtml(config.fc.almuerzo ?? '—')} | Once: ${escapeHtml(config.fc.mam ?? '—')} | Cena: ${escapeHtml(config.fc.cena ?? '—')} | Rev: ${escapeHtml(config.fc.corroborar ?? '—')}</li>
-        <li><strong>Ratios:</strong> Desayuno R${escapeHtml(config.ratios.desayuno ?? '—')} | Colación R${escapeHtml(config.ratios.mpm ?? '—')} | Almuerzo R${escapeHtml(config.ratios.almuerzo ?? '—')} | Once R${escapeHtml(config.ratios.mam ?? '—')} | Cena R${escapeHtml(config.ratios.cena ?? '—')}</li>
-      </ul>
-    </div>`;
+function instanteRegistroPdf(item) {
+  if (!item || typeof item !== 'object') return null;
+  const ts = Number(item.timestamp);
+  if (Number.isFinite(ts) && ts > 0) return ts;
 
-    html += `<h3 style="color: #088387; border-bottom: 2px solid #088387; padding-bottom: 6px; margin-bottom: 15px; font-size: 18px; font-weight: 900;">Registro Diario de Mediciones</h3>`;
-    
-    if (historial.length === 0) {
-      html += "<p style='font-size: 14px; text-align:center; font-weight: 700;'>Sin registros en la bóveda.</p>";
-    } else {
-      html += `<table style="width: 100%; border-collapse: collapse; font-size: 13px; text-align: left;">
+  const iso = String(item.iso || '');
+  const mIso = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (mIso) {
+    const tIso = new Date(Number(mIso[1]), Number(mIso[2]) - 1, Number(mIso[3])).getTime();
+    if (Number.isFinite(tIso)) return tIso;
+  }
+
+  const fecha = String(item.fecha || '').trim();
+  if (!fecha) return null;
+
+  let m = fecha.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+  if (m) {
+    const tYmd = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+    if (Number.isFinite(tYmd)) return tYmd;
+  }
+
+  m = fecha.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if (m) {
+    let year = Number(m[3]);
+    if (year < 100) year += 2000;
+    const dia = Number(m[1]);
+    const mes = Number(m[2]);
+    if (mes >= 1 && mes <= 12 && dia >= 1 && dia <= 31) {
+      const tDmy = new Date(year, mes - 1, dia).getTime();
+      if (Number.isFinite(tDmy)) return tDmy;
+    }
+  }
+
+  const parsed = Date.parse(fecha);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function agruparHistorialPorMesPdf(historial) {
+  const grupos = new Map();
+  const sinFecha = [];
+  (Array.isArray(historial) ? historial : []).forEach((item, indice) => {
+    const instante = instanteRegistroPdf(item);
+    if (instante === null) {
+      sinFecha.push({ item: item, instante: 0, indice: indice });
+      return;
+    }
+    const d = new Date(instante);
+    const clave = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    if (!grupos.has(clave)) {
+      grupos.set(clave, {
+        clave: clave,
+        anio: d.getFullYear(),
+        mes: d.getMonth(),
+        titulo: MESES_PDF[d.getMonth()] + ' ' + d.getFullYear(),
+        items: []
+      });
+    }
+    grupos.get(clave).items.push({ item: item, instante: instante, indice: indice });
+  });
+
+  const ordenados = Array.from(grupos.values()).sort((a, b) => (a.anio - b.anio) || (a.mes - b.mes));
+  ordenados.forEach((grupo) => {
+    grupo.items.sort((a, b) => (a.instante - b.instante) || (a.indice - b.indice));
+  });
+  if (sinFecha.length) {
+    sinFecha.sort((a, b) => a.indice - b.indice);
+    ordenados.push({
+      clave: 'sin-fecha',
+      anio: 0,
+      mes: 0,
+      titulo: 'Sin fecha',
+      items: sinFecha
+    });
+  }
+  return ordenados;
+}
+
+function resumenMesPdf(items) {
+  const n = items.length;
+  let texto = n === 1 ? '1 registro' : (n + ' registros');
+  const glucosas = items
+    .map((entrada) => parseFloat(entrada.item && entrada.item.glucosa))
+    .filter((v) => Number.isFinite(v));
+  if (glucosas.length) {
+    const promedio = Math.round(glucosas.reduce((suma, v) => suma + v, 0) / glucosas.length);
+    texto += ' · Glucosa promedio ' + promedio + ' mg/dL';
+  }
+  return texto;
+}
+
+function htmlFilaPdf(item, index) {
+  const bgRow = index % 2 === 0 ? '#FFFFFF' : '#F9F9F9';
+  const evento = item.tipoComida ? etiquetaComida(item.tipoComida) : 'Manual';
+  let colorGlucosa = '#2C3A40';
+  let pesoGlucosa = '700';
+  if (item.glucosa < 70) { colorGlucosa = '#FF3B30'; pesoGlucosa = '900'; }
+  else if (item.glucosa > 180) { colorGlucosa = '#FF9F0A'; pesoGlucosa = '900'; }
+
+  return `<tr class="pdf-fila-registro" style="background-color: ${bgRow}; border-bottom: 1px solid #EAEAEA; page-break-inside: avoid; break-inside: avoid;">
+          <td style="padding: 12px; font-weight: 700;">${escapeHtml(item.fecha)}</td>
+          <td style="padding: 12px; font-weight: 700;">${escapeHtml(evento)}</td>
+          <td style="padding: 12px; font-weight: ${pesoGlucosa}; color: ${colorGlucosa};">${escapeHtml(item.glucosa || '-')}</td>
+          <td style="padding: 12px; font-weight: 700;">${escapeHtml(item.carbos || 0)}g</td>
+          <td style="padding: 12px; font-weight: 900; color: #088387;">${escapeHtml(item.dosis)} U</td>
+        </tr>`;
+}
+
+function htmlTablaMesPdf(items, indiceInicial) {
+  const inicio = indiceInicial || 0;
+  let html = `<table class="pdf-tabla-mes" style="width: 100%; border-collapse: collapse; font-size: 13px; text-align: left;">
         <thead>
-          <tr style="background-color: #088387; color: white;">
+          <tr style="background-color: #088387; color: white; page-break-inside: avoid; break-inside: avoid;">
             <th style="padding: 12px; border-radius: 8px 0 0 0;">Fecha / Hora</th>
             <th style="padding: 12px;">Comida</th>
             <th style="padding: 12px;">Glucosa</th>
@@ -1814,30 +1892,132 @@ function generarPDFElite() {
           </tr>
         </thead>
         <tbody>`;
-        
-      const historialReverso = historial.slice().reverse();
-      historialReverso.forEach((item, index) => {
-        const bgRow = index % 2 === 0 ? '#FFFFFF' : '#F9F9F9';
-        const evento = item.tipoComida ? etiquetaComida(item.tipoComida) : 'Manual';
-        
-        let colorGlucosa = '#2C3A40';
-        let pesoGlucosa = '700';
-        if(item.glucosa < 70) { colorGlucosa = '#FF3B30'; pesoGlucosa = '900'; }
-        else if (item.glucosa > 180) { colorGlucosa = '#FF9F0A'; pesoGlucosa = '900'; }
+  items.forEach((entrada, index) => {
+    html += htmlFilaPdf(entrada.item || {}, inicio + index);
+  });
+  html += `</tbody></table>`;
+  return html;
+}
 
-        html += `<tr style="background-color: ${bgRow}; border-bottom: 1px solid #EAEAEA;">
-          <td style="padding: 12px; font-weight: 700;">${escapeHtml(item.fecha)}</td>
-          <td style="padding: 12px; font-weight: 700;">${escapeHtml(evento)}</td>
-          <td style="padding: 12px; font-weight: ${pesoGlucosa}; color: ${colorGlucosa};">${escapeHtml(item.glucosa || '-')}</td>
-          <td style="padding: 12px; font-weight: 700;">${escapeHtml(item.carbos || 0)}g</td>
-          <td style="padding: 12px; font-weight: 900; color: #088387;">${escapeHtml(item.dosis)} U</td>
-        </tr>`;
-      });
-      html += `</tbody></table>`;
+function pxPorMmPdf(mm) {
+  return mm * 96 / 25.4;
+}
+
+function htmlEncabezadoReportePdf() {
+  let html = `<h1 style="color: #088387; text-align: center; font-size: 26px; margin-bottom: 5px; font-weight: 900; text-transform: uppercase;">Reporte Clínico Polar</h1>`;
+  html += `<p style="text-align: center; font-size: 13px; margin-bottom: 25px; color: #555;">Generado el: ${escapeHtml(new Date().toLocaleDateString())}</p>`;
+  html += `<div style="background: #F0F6F7; padding: 16px; border-radius: 12px; margin-bottom: 25px; border-left: 6px solid #088387;">
+      <h3 style="color: #088387; margin-bottom: 12px; font-size: 18px; margin-top:0; font-weight: 900;">Esquema Médico Actual</h3>
+      <ul style="font-size: 14px; line-height: 1.6; list-style: none; padding: 0; margin: 0; font-weight: 700;">
+        <li><strong>Basal (Toujeo):</strong> ${escapeHtml(numeroONull(config.toujeo) === null ? '—' : config.toujeo)} U</li>
+        <li><strong>Factor de sensibilidad:</strong> Des: ${escapeHtml(config.fc.desayuno ?? '—')} | Colación: ${escapeHtml(config.fc.mpm ?? '—')} | Alm: ${escapeHtml(config.fc.almuerzo ?? '—')} | Once: ${escapeHtml(config.fc.mam ?? '—')} | Cena: ${escapeHtml(config.fc.cena ?? '—')} | Rev: ${escapeHtml(config.fc.corroborar ?? '—')}</li>
+        <li><strong>Ratios:</strong> Desayuno R${escapeHtml(config.ratios.desayuno ?? '—')} | Colación R${escapeHtml(config.ratios.mpm ?? '—')} | Almuerzo R${escapeHtml(config.ratios.almuerzo ?? '—')} | Once R${escapeHtml(config.ratios.mam ?? '—')} | Cena R${escapeHtml(config.ratios.cena ?? '—')}</li>
+      </ul>
+    </div>`;
+  html += `<h3 style="color: #088387; border-bottom: 2px solid #088387; padding-bottom: 6px; margin-bottom: 15px; font-size: 18px; font-weight: 900;">Registro Diario de Mediciones</h3>`;
+  return html;
+}
+
+function htmlBloqueMesPdf(grupo, items, indiceInicial, continuacion, nuevaHoja) {
+  const claseMes = nuevaHoja ? 'pdf-bloque-mes pdf-mes-nueva-hoja' : 'pdf-bloque-mes';
+  const estiloSalto = nuevaHoja ? 'page-break-before: always; break-before: page;' : '';
+  const titulo = continuacion ? (grupo.titulo + ' · continuación') : grupo.titulo;
+  return `<section class="${claseMes}" style="${estiloSalto} page-break-inside: auto;">
+          <div class="pdf-mes-encabezado" style="background: #F0F6F7; border-left: 6px solid #088387; border-radius: 12px; padding: 12px 16px; margin: 0 0 14px; page-break-inside: avoid; break-inside: avoid; page-break-after: avoid; break-after: avoid;">
+            <h2 style="color: #088387; margin: 0; font-size: 20px; font-weight: 900;">${escapeHtml(titulo)}</h2>
+            <p style="margin: 4px 0 0; font-size: 13px; font-weight: 700; color: #555;">${escapeHtml(resumenMesPdf(grupo.items))}</p>
+          </div>
+          ${htmlTablaMesPdf(items, indiceInicial)}
+        </section>`;
+}
+
+function medirAltoHtmlPdf(medidor, html) {
+  medidor.innerHTML = html;
+  return medidor.offsetHeight;
+}
+
+function generarPDFElite() {
+    const historial = leerHistorial();
+    
+    const opt = {
+      margin:       15,
+      filename:     'Reporte_Clinico_Polar.pdf',
+      image:        { type: 'jpeg', quality: 1 },
+      html2canvas:  { scale: 2, useCORS: true },
+      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak:    { mode: ['css', 'legacy'], before: ['.pdf-mes-nueva-hoja'], avoid: ['tr', '.pdf-fila-registro', '.pdf-mes-encabezado', '.pdf-tabla-mes thead'] }
+    };
+
+    const divPDF = document.createElement('div');
+    divPDF.style.padding = '10px';
+    divPDF.style.fontFamily = 'Nunito, sans-serif';
+    divPDF.style.color = '#2C3A40';
+
+    const altoHoja = Math.floor(pxPorMmPdf(297 - 30));
+    const anchoHoja = Math.floor(pxPorMmPdf(210 - 30));
+    const margenSeguridad = 18;
+    const medidor = document.createElement('div');
+    medidor.setAttribute('aria-hidden', 'true');
+    medidor.style.cssText = 'position:absolute;left:-12000px;top:0;width:' + anchoHoja + 'px;padding:10px;font-family:Nunito,sans-serif;color:#2C3A40;background:#fff;';
+    document.body.appendChild(medidor);
+
+    let html = htmlEncabezadoReportePdf();
+    try {
+      const grupos = agruparHistorialPorMesPdf(historial);
+      if (!grupos.length) {
+        html += "<p style='font-size: 14px; text-align:center; font-weight: 700;'>Sin registros en la bóveda.</p>";
+      } else {
+        let usado = medirAltoHtmlPdf(medidor, html);
+        let abrirHoja = false;
+        grupos.forEach((grupo) => {
+          let restantes = grupo.items.slice();
+          let indiceInicial = 0;
+          let continuacion = false;
+
+          while (restantes.length) {
+            const disponible = Math.max(0, altoHoja - usado - margenSeguridad);
+            let n = restantes.length;
+            let altoTrozo = 0;
+            let cabe = false;
+            while (n > 0) {
+              const htmlTrozo = htmlBloqueMesPdf(grupo, restantes.slice(0, n), indiceInicial, continuacion, false);
+              altoTrozo = medirAltoHtmlPdf(medidor, htmlTrozo);
+              if (altoTrozo <= disponible) { cabe = true; break; }
+              n--;
+            }
+
+            if (!cabe) {
+              if (usado > 0) {
+                usado = 0;
+                abrirHoja = true;
+                continue;
+              }
+              n = 1;
+              altoTrozo = medirAltoHtmlPdf(medidor, htmlBloqueMesPdf(grupo, restantes.slice(0, 1), indiceInicial, continuacion, false));
+            }
+
+            html += htmlBloqueMesPdf(grupo, restantes.slice(0, n), indiceInicial, continuacion, abrirHoja);
+            restantes = restantes.slice(n);
+            indiceInicial += n;
+            usado += altoTrozo;
+            continuacion = true;
+            abrirHoja = false;
+            if (restantes.length) {
+              usado = 0;
+              abrirHoja = true;
+            }
+          }
+
+          usado = 0;
+          abrirHoja = true;
+        });
+      }
+    } finally {
+      if (medidor.parentNode) medidor.parentNode.removeChild(medidor);
     }
 
     divPDF.innerHTML = html;
-    html2pdf().set(opt).from(divPDF).save();
+    return html2pdf().set(opt).from(divPDF).save();
 }
 
 function mostrarEstadoConfig(msg, esError) {
