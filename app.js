@@ -19,6 +19,81 @@ const NOMBRES_COMIDA = {
   'post-comida': '2H Post'
 };
 const COMIDAS_RATIO = ORDEN_COMIDAS;
+const APOYO_POLAR_MS = 120000;
+const UMBRAL_CARBOS_ALTOS = 150;
+const UMBRAL_GLUCOSA_EXTREMA = 400;
+const UMBRAL_GLUCOSA_MUY_BAJA = 40;
+const UMBRAL_DOSIS_ALTA = 20;
+let apoyoPolarTimer = null;
+let ultimaDosisCalculada = null;
+let ultimaConfirmacionExtrema = '';
+
+function escapeHtml(valor) {
+  return String(valor == null ? '' : valor)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function leerEntradaNumerica(raw) {
+  const texto = String(raw == null ? '' : raw).trim();
+  if (texto === '') return { vacio: true, valor: 0 };
+  const normalizado = texto.replace(',', '.');
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(normalizado)) return { invalido: true };
+  const n = Number(normalizado);
+  if (!Number.isFinite(n)) return { invalido: true };
+  if (n < 0) return { negativo: true, valor: n };
+  return { valor: n };
+}
+
+function elementosApoyoPolar() {
+  return document.querySelectorAll('.apoyo-polar');
+}
+function ocultarApoyoPolar() {
+  elementosApoyoPolar().forEach((el) => el.classList.remove('apoyo-polar-visible'));
+  if (apoyoPolarTimer) {
+    clearTimeout(apoyoPolarTimer);
+    apoyoPolarTimer = null;
+  }
+}
+function mostrarApoyoPolar() {
+  elementosApoyoPolar().forEach((el) => el.classList.add('apoyo-polar-visible'));
+  if (apoyoPolarTimer) clearTimeout(apoyoPolarTimer);
+  apoyoPolarTimer = setTimeout(ocultarApoyoPolar, APOYO_POLAR_MS);
+}
+
+function avisoCalculo(msg) {
+  const aviso = document.getElementById('aviso-config-faltante');
+  if (aviso) {
+    aviso.style.display = 'block';
+    aviso.textContent = msg;
+  }
+  alert(msg);
+}
+
+function textoValoresExtremos(glucosa, carbos, dosis) {
+  const avisos = [];
+  if (carbos >= UMBRAL_CARBOS_ALTOS) avisos.push('los carbohidratos (' + carbos + ' g) son muy altos');
+  if (glucosa >= UMBRAL_GLUCOSA_EXTREMA) avisos.push('la glucosa (' + glucosa + ' mg/dL) es extrema');
+  if (glucosa > 0 && glucosa <= UMBRAL_GLUCOSA_MUY_BAJA) avisos.push('la glucosa (' + glucosa + ' mg/dL) es muy baja');
+  if (dosis >= UMBRAL_DOSIS_ALTA) avisos.push('la dosis resultante (' + dosis + ' U) es inusualmente alta');
+  if (!avisos.length) return '';
+  return 'Revisa estos valores antes de continuar: ' + avisos.join('; ') + '. Un error de tipeo, como 300 g en vez de 30 g, puede cambiar mucho la dosis. ¿Quieres continuar?';
+}
+
+function confirmarValoresExtremos(glucosa, carbos, dosis, clave) {
+  const msg = textoValoresExtremos(glucosa, carbos, dosis);
+  if (!msg) {
+    ultimaConfirmacionExtrema = '';
+    return true;
+  }
+  if (clave && ultimaConfirmacionExtrema === clave) return true;
+  const ok = confirm(msg);
+  if (ok && clave) ultimaConfirmacionExtrema = clave;
+  return ok;
+}
 
 function leerParametrosAuth() {
   try {
@@ -177,7 +252,7 @@ function switchTab(tabId) {
   const radar = document.getElementById('radar-precision');
   if (radar) radar.style.display = 'none';
   const donarInicio = document.querySelector('.donar-card-inicio');
-  if (donarInicio) donarInicio.style.display = tabId === 'home' ? 'flex' : 'none';
+  if (donarInicio) donarInicio.style.display = '';
 
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
 
@@ -253,17 +328,17 @@ function actualizarRadar() {
       return `
       <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; background: var(--bg-polar); border-radius: 12px; border: 1px solid var(--input-border);">
           <div style="display: flex; flex-direction: column;">
-              <span style="font-size: 14px; font-weight: 900; color: var(--turquoise-strong); text-transform: uppercase;">${nombreComida}</span>
-              <span style="font-size: 11px; font-weight: 800; color: var(--text-primary); opacity: 0.7;">${hora}</span>
+              <span style="font-size: 14px; font-weight: 900; color: var(--turquoise-strong); text-transform: uppercase;">${escapeHtml(nombreComida)}</span>
+              <span style="font-size: 11px; font-weight: 800; color: var(--text-primary); opacity: 0.7;">${escapeHtml(hora)}</span>
           </div>
           <div style="text-align: right; display: flex; align-items: center; gap: 15px;">
               <div style="display: flex; flex-direction: column; align-items: flex-end;">
                   <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; opacity: 0.6;">Glucosa</span>
-                  <span style="font-size: 16px; font-weight: 900; color: ${colorGlucosa};">${reg.glucosa}</span>
+                  <span style="font-size: 16px; font-weight: 900; color: ${colorGlucosa};">${escapeHtml(reg.glucosa)}</span>
               </div>
               <div style="display: flex; flex-direction: column; align-items: flex-end;">
                   <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; opacity: 0.6;">Dosis</span>
-                  <span style="font-size: 18px; font-weight: 900; color: var(--text-primary); line-height: 1;">${reg.dosis}U</span>
+                  <span style="font-size: 18px; font-weight: 900; color: var(--text-primary); line-height: 1;">${escapeHtml(reg.dosis)}U</span>
               </div>
           </div>
       </div>`;
@@ -620,6 +695,7 @@ async function cerrarSesion() {
   switchTab('home');
   if (typeof pintarTodo === 'function') pintarTodo();
   verificarSesion();
+  ocultarApoyoPolar();
 }
 
 async function guardarNombreUsuario() {
@@ -874,7 +950,7 @@ function buscarDiaEspecifico() {
     const partesFecha = fechaSeleccionada.split('-');
     const fechaLimpia = `${partesFecha[2]}/${partesFecha[1]}/${partesFecha[0]}`;
 
-    let html = `<h4 style="font-size: 15px; font-weight: 900; color: var(--text-primary); margin-bottom: 12px; text-align: center; border-bottom: 1px dashed rgba(0,0,0,0.1); padding-bottom: 8px;">Auditoría del ${fechaLimpia}</h4>`;
+    let html = `<h4 style="font-size: 15px; font-weight: 900; color: var(--text-primary); margin-bottom: 12px; text-align: center; border-bottom: 1px dashed rgba(0,0,0,0.1); padding-bottom: 8px;">Auditoría del ${escapeHtml(fechaLimpia)}</h4>`;
 
     registrosDelDia.sort((a, b) => a.timestamp - b.timestamp);
 
@@ -893,17 +969,17 @@ function buscarDiaEspecifico() {
         html += `
         <div style="background: var(--white); border-radius: 12px; padding: 14px; margin-bottom: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.02); border-left: 5px solid ${colorEtiqueta};">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <span style="font-size: 15px; font-weight: 900; color: ${colorEtiqueta}; text-transform: uppercase;">${nombreComida}</span>
-                <span style="font-size: 12px; font-weight: 900; background: rgba(0,0,0,0.05); padding: 2px 8px; border-radius: 10px; color: var(--text-primary);">${horaRegistro}</span>
+                <span style="font-size: 15px; font-weight: 900; color: ${colorEtiqueta}; text-transform: uppercase;">${escapeHtml(nombreComida)}</span>
+                <span style="font-size: 12px; font-weight: 900; background: rgba(0,0,0,0.05); padding: 2px 8px; border-radius: 10px; color: var(--text-primary);">${escapeHtml(horaRegistro)}</span>
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <div style="font-size: 14px; font-weight: 700; line-height: 1.4;">
-                    Nivel: <span style="font-size: 16px; font-weight: 900; color: ${colorGlucosa};">${reg.glucosa || '-'}</span> <br>
-                    Carga: <strong style="color: var(--text-primary);">${reg.carbos || 0}g CHO</strong>
+                    Nivel: <span style="font-size: 16px; font-weight: 900; color: ${colorGlucosa};">${escapeHtml(reg.glucosa || '-')}</span> <br>
+                    Carga: <strong style="color: var(--text-primary);">${escapeHtml(reg.carbos || 0)}g CHO</strong>
                 </div>
                 <div style="text-align: right;">
                     <div style="font-size: 11px; font-weight: 800; color: var(--text-primary); opacity: 0.6; text-transform: uppercase;">Dosis</div>
-                    <div style="font-size: 22px; font-weight: 900; color: var(--turquoise-strong); line-height: 1;">${reg.dosis}U</div>
+                    <div style="font-size: 22px; font-weight: 900; color: var(--turquoise-strong); line-height: 1;">${escapeHtml(reg.dosis)}U</div>
                 </div>
             </div>
         </div>
@@ -1618,25 +1694,43 @@ function agregarAlCalendario(especialista, fecha, hora) {
 }
 
 function renderCitas() {
-  const lista = document.getElementById('lista-citas'); 
+  const lista = document.getElementById('lista-citas');
+  if (!lista) return;
   const citas = leerCitas();
-  if (citas.length === 0) { 
-    lista.innerHTML = '<p style="text-align: center; color: var(--text-primary); font-weight: 700; font-size: 14px;">No hay citas pendientes.</p>'; 
-    return; 
+  lista.replaceChildren();
+  if (citas.length === 0) {
+    const vacio = document.createElement('p');
+    vacio.style.cssText = 'text-align: center; color: var(--text-primary); font-weight: 700; font-size: 14px;';
+    vacio.textContent = 'No hay citas pendientes.';
+    lista.appendChild(vacio);
+    return;
   }
-  lista.innerHTML = citas.map(cita => {
-    const pF = cita.fecha.split('-'); 
-    const fechaLimpia = `${pF[2]}/${pF[1]}/${pF[0]}`;
-    return `<div class="cita-card">
-      <div>
-        <div class="cita-titulo">${cita.specialist || cita.especialista}</div>
-        <div class="cita-fecha">${fechaLimpia} | ${cita.hora}</div>
-      </div>
-      <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">
-        <button class="btn-borrar-cita" onclick="borrarCita(${cita.id})">Borrar</button>
-      </div>
-    </div>`;
-  }).join('');
+  citas.forEach((cita) => {
+    const pF = String(cita.fecha || '').split('-');
+    const fechaLimpia = pF.length === 3 ? (pF[2] + '/' + pF[1] + '/' + pF[0]) : String(cita.fecha || '');
+    const card = document.createElement('div');
+    card.className = 'cita-card';
+    const info = document.createElement('div');
+    const titulo = document.createElement('div');
+    titulo.className = 'cita-titulo';
+    titulo.textContent = cita.specialist || cita.especialista || '';
+    const fecha = document.createElement('div');
+    fecha.className = 'cita-fecha';
+    fecha.textContent = fechaLimpia + ' | ' + (cita.hora || '');
+    info.appendChild(titulo);
+    info.appendChild(fecha);
+    const acciones = document.createElement('div');
+    acciones.style.cssText = 'display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-borrar-cita';
+    btn.textContent = 'Borrar';
+    btn.addEventListener('click', function () { borrarCita(cita.id); });
+    acciones.appendChild(btn);
+    card.appendChild(info);
+    card.appendChild(acciones);
+    lista.appendChild(card);
+  });
 }
 
 function verificarCitasProximas() {
@@ -1690,14 +1784,14 @@ function generarPDFElite() {
     divPDF.style.color = '#2C3A40';
     
     let html = `<h1 style="color: #088387; text-align: center; font-size: 26px; margin-bottom: 5px; font-weight: 900; text-transform: uppercase;">Reporte Clínico Polar</h1>`;
-    html += `<p style="text-align: center; font-size: 13px; margin-bottom: 25px; color: #555;">Generado el: ${new Date().toLocaleDateString()}</p>`;
+    html += `<p style="text-align: center; font-size: 13px; margin-bottom: 25px; color: #555;">Generado el: ${escapeHtml(new Date().toLocaleDateString())}</p>`;
     
     html += `<div style="background: #F0F6F7; padding: 16px; border-radius: 12px; margin-bottom: 25px; border-left: 6px solid #088387;">
       <h3 style="color: #088387; margin-bottom: 12px; font-size: 18px; margin-top:0; font-weight: 900;">Esquema Médico Actual</h3>
       <ul style="font-size: 14px; line-height: 1.6; list-style: none; padding: 0; margin: 0; font-weight: 700;">
-        <li><strong>Basal (Toujeo):</strong> ${numeroONull(config.toujeo) === null ? '—' : config.toujeo} U</li>
-        <li><strong>Factor de sensibilidad:</strong> Des: ${config.fc.desayuno ?? '—'} | Colación: ${config.fc.mpm ?? '—'} | Alm: ${config.fc.almuerzo ?? '—'} | Once: ${config.fc.mam ?? '—'} | Cena: ${config.fc.cena ?? '—'} | Rev: ${config.fc.corroborar ?? '—'}</li>
-        <li><strong>Ratios:</strong> Desayuno R${config.ratios.desayuno ?? '—'} | Colación R${config.ratios.mpm ?? '—'} | Almuerzo R${config.ratios.almuerzo ?? '—'} | Once R${config.ratios.mam ?? '—'} | Cena R${config.ratios.cena ?? '—'}</li>
+        <li><strong>Basal (Toujeo):</strong> ${escapeHtml(numeroONull(config.toujeo) === null ? '—' : config.toujeo)} U</li>
+        <li><strong>Factor de sensibilidad:</strong> Des: ${escapeHtml(config.fc.desayuno ?? '—')} | Colación: ${escapeHtml(config.fc.mpm ?? '—')} | Alm: ${escapeHtml(config.fc.almuerzo ?? '—')} | Once: ${escapeHtml(config.fc.mam ?? '—')} | Cena: ${escapeHtml(config.fc.cena ?? '—')} | Rev: ${escapeHtml(config.fc.corroborar ?? '—')}</li>
+        <li><strong>Ratios:</strong> Desayuno R${escapeHtml(config.ratios.desayuno ?? '—')} | Colación R${escapeHtml(config.ratios.mpm ?? '—')} | Almuerzo R${escapeHtml(config.ratios.almuerzo ?? '—')} | Once R${escapeHtml(config.ratios.mam ?? '—')} | Cena R${escapeHtml(config.ratios.cena ?? '—')}</li>
       </ul>
     </div>`;
 
@@ -1729,11 +1823,11 @@ function generarPDFElite() {
         else if (item.glucosa > 180) { colorGlucosa = '#FF9F0A'; pesoGlucosa = '900'; }
 
         html += `<tr style="background-color: ${bgRow}; border-bottom: 1px solid #EAEAEA;">
-          <td style="padding: 12px; font-weight: 700;">${item.fecha}</td>
-          <td style="padding: 12px; font-weight: 700;">${evento}</td>
-          <td style="padding: 12px; font-weight: ${pesoGlucosa}; color: ${colorGlucosa};">${item.glucosa || '-'}</td>
-          <td style="padding: 12px; font-weight: 700;">${item.carbos || 0}g</td>
-          <td style="padding: 12px; font-weight: 900; color: #088387;">${item.dosis} U</td>
+          <td style="padding: 12px; font-weight: 700;">${escapeHtml(item.fecha)}</td>
+          <td style="padding: 12px; font-weight: 700;">${escapeHtml(evento)}</td>
+          <td style="padding: 12px; font-weight: ${pesoGlucosa}; color: ${colorGlucosa};">${escapeHtml(item.glucosa || '-')}</td>
+          <td style="padding: 12px; font-weight: 700;">${escapeHtml(item.carbos || 0)}g</td>
+          <td style="padding: 12px; font-weight: 900; color: #088387;">${escapeHtml(item.dosis)} U</td>
         </tr>`;
       });
       html += `</tbody></table>`;
@@ -1813,7 +1907,31 @@ function aplicarEsquemaEnMemoria() {
   config.setupCompleto = configTieneEsquema(config);
   delete config.telPapa;
 }
+function validarRatiosGuardado() {
+  const pares = [
+    ['Desayuno', 'cfg-r-desayuno'],
+    ['Colación', 'cfg-r-mpm'],
+    ['Almuerzo', 'cfg-r-alm'],
+    ['Once', 'cfg-r-mam'],
+    ['Cena', 'cfg-r-cena']
+  ];
+  for (let i = 0; i < pares.length; i++) {
+    const el = document.getElementById(pares[i][1]);
+    if (!el) continue;
+    const raw = String(el.value || '').trim();
+    if (raw === '') continue;
+    const n = numeroONull(raw);
+    if (n === null || n <= 0) {
+      const msg = 'El ratio de ' + pares[i][0] + ' debe ser un número mayor que 0.';
+      mostrarEstadoConfig(msg, true);
+      alert(msg);
+      return false;
+    }
+  }
+  return true;
+}
 async function guardarConfig() {
+  if (!validarRatiosGuardado()) return;
   aplicarEsquemaEnMemoria();
   guardarConfigLocal();
   pintarTodo();
@@ -1864,7 +1982,7 @@ async function guardarPrimeraConfig() {
   const ratios = {};
   for (let i = 0; i < campos.length; i++) {
     const n = leerCampoNumero(campos[i][1]);
-    if (n === null || n < 0) { mostrar('Escribe el ratio de ' + NOMBRES_COMIDA[campos[i][0]] + '.'); return; }
+    if (n === null || n <= 0) { mostrar('El ratio de ' + NOMBRES_COMIDA[campos[i][0]] + ' debe ser mayor que 0.'); return; }
     ratios[campos[i][0]] = n;
   }
   const fc = leerCampoNumero('setup-fc');
@@ -1909,8 +2027,8 @@ function actualizarDropdownMetas() {
     return;
   }
   select.innerHTML = `
-    <option value="${antes}">Antes de comer (${antes})</option>
-    <option value="${cor}">Corrección (${cor})</option>
+    <option value="${escapeHtml(antes)}">Antes de comer (${escapeHtml(antes)})</option>
+    <option value="${escapeHtml(cor)}">Corrección (${escapeHtml(cor)})</option>
   `;
 }
 
@@ -1983,7 +2101,7 @@ function actualizarTextosComida() {
   const inputActivo = document.getElementById(RATIO_INPUT_IDS[meal] || ('cfg-r-' + meal));
   const valActivo = inputActivo ? inputActivo.value : (config.ratios[meal] == null ? '' : config.ratios[meal]);
   const labelCarbos = document.getElementById('label-carbos');
-  if (labelCarbos) { labelCarbos.innerHTML = meal === 'corroborar' ? 'Carbos (g)' : `Carbos (g) <span class="ratio-chip">R${etiqueta(valActivo)}</span>`; }
+  if (labelCarbos) { labelCarbos.innerHTML = meal === 'corroborar' ? 'Carbos (g)' : `Carbos (g) <span class="ratio-chip">R${escapeHtml(etiqueta(valActivo))}</span>`; }
 
   const selectMeta = document.getElementById('meta');
   if (selectMeta && config.metas) {
@@ -2016,6 +2134,8 @@ function guardarDosisAplicada(e, dosis, glucosa, carbos, tipoComida, carbosBase,
     e.preventDefault(); 
     e.stopPropagation();
   }
+
+  if (!confirmarValoresExtremos(glucosa, carbos, dosis, [glucosa, carbos, dosis, tipoComida].join('|'))) return;
 
   const userId = localStorage.getItem('polar_user_id');
   if (!userId) {
@@ -2086,16 +2206,16 @@ function actualizarVistaHistorial() {
     const hS = partes[1] || item.fecha;
     if (dS !== fechaAgrupada) { 
       fechaAgrupada = dS; 
-      html += `<div class="historial-fecha-bloque">${dS}</div>`; 
+      html += `<div class="historial-fecha-bloque">${escapeHtml(dS)}</div>`; 
     }
-    let det = item.tipoComida === 'post-comida' ? `Medido: <span style="color: var(--turquoise-strong); font-weight:900;">${item.glucosa}</span>` : `Azúcar: ${item.glucosa || 0} | CHO: ${item.carbos || 0}g`;
-    if (item.grasas) det += ` <span class="tag-grasas">${item.carbosBase}g +${item.pctGrasas}% grasas</span>`;
-    let dos = (item.tipoComida === 'post-comida') ? (item.dosis > 0 ? `<div style="color: var(--turquoise-strong); font-weight: 900; font-size: 20px;">${item.dosis} U</div>` : `<div style="color: var(--turquoise-strong); font-weight: 900; font-size: 16px;">Revisión</div>`) : `<div style="color: var(--text-dark); font-weight: 900; font-size: 20px;">${item.dosis} U</div>`;
+    let det = item.tipoComida === 'post-comida' ? `Medido: <span style="color: var(--turquoise-strong); font-weight:900;">${escapeHtml(item.glucosa)}</span>` : `Azúcar: ${escapeHtml(item.glucosa || 0)} | CHO: ${escapeHtml(item.carbos || 0)}g`;
+    if (item.grasas) det += ` <span class="tag-grasas">${escapeHtml(item.carbosBase)}g +${escapeHtml(item.pctGrasas)}% grasas</span>`;
+    let dos = (item.tipoComida === 'post-comida') ? (item.dosis > 0 ? `<div style="color: var(--turquoise-strong); font-weight: 900; font-size: 20px;">${escapeHtml(item.dosis)} U</div>` : `<div style="color: var(--turquoise-strong); font-weight: 900; font-size: 16px;">Revisión</div>`) : `<div style="color: var(--text-dark); font-weight: 900; font-size: 20px;">${escapeHtml(item.dosis)} U</div>`;
 
     html += `<div class="historial-registro">
       <div style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
         <div>
-          <div style="font-size: 12px; font-weight: 800; color: var(--text-primary);">${hS} - <span style="color: var(--turquoise-strong);">${nom}</span></div>
+          <div style="font-size: 12px; font-weight: 800; color: var(--text-primary);">${escapeHtml(hS)} - <span style="color: var(--turquoise-strong);">${escapeHtml(nom)}</span></div>
           <div style="font-size: 13px; font-weight: 800; color: var(--text-primary); margin-top: 2px;">${det}</div>
         </div>
         <div style="text-align: right;">${dos}</div>
@@ -2107,20 +2227,18 @@ function actualizarVistaHistorial() {
 
 async function borrarHistorialCompleto() {
   if (!confirm('¿Seguro que quieres borrar todo el historial?')) return;
-  const confirmacion = prompt('Para confirmar, escribe tu contraseña o la palabra BORRAR:');
+  const confirmacion = prompt('Para confirmar, escribe la contraseña de tu cuenta:');
   if (confirmacion === null) return;
   const texto = confirmacion.trim();
-  if (texto !== 'BORRAR') {
-    const email = localStorage.getItem('polar_rol');
-    if (!email || !texto || !polarDb) {
-      alert('Confirmación incorrecta. No se borró nada.');
-      return;
-    }
-    const { error } = await polarDb.auth.signInWithPassword({ email: email, password: texto });
-    if (error) {
-      alert('La contraseña no coincide. No se borró nada.');
-      return;
-    }
+  const email = localStorage.getItem('polar_rol');
+  if (!email || !texto || !polarDb) {
+    alert('No se pudo verificar la contraseña. No se borró nada.');
+    return;
+  }
+  const { error: errorClave } = await polarDb.auth.signInWithPassword({ email: email, password: texto });
+  if (errorClave) {
+    alert('La contraseña no coincide. No se borró nada.');
+    return;
   }
 
   const hV = leerHistorial();
@@ -2290,7 +2408,13 @@ function renderGraficoPicos() {
 
           const tooltip = document.getElementById('grafico-tooltip');
           if (closest) {
-              tooltip.innerHTML = `Glucosa: ${closest.val} mg/dL<br>Hora: ${closest.time}`;
+              tooltip.replaceChildren();
+              const lineaG = document.createElement('div');
+              lineaG.textContent = 'Glucosa: ' + closest.val + ' mg/dL';
+              const lineaH = document.createElement('div');
+              lineaH.textContent = 'Hora: ' + closest.time;
+              tooltip.appendChild(lineaG);
+              tooltip.appendChild(lineaH);
               tooltip.style.left = closest.x + 'px';
               tooltip.style.top = closest.y + 'px';
               tooltip.style.display = 'block';
@@ -2366,8 +2490,10 @@ function navegarCalculos(dir) {
 function calcular(esNav = false) {
   const glucosaInput = document.getElementById('glucosa').value; 
   const carbosInput = document.getElementById('carbos').value;
-  const glucosa = parseFloat(glucosaInput) || 0; 
-  const carbosBase = parseFloat(carbosInput) || 0;
+  const lecturaGlucosa = leerEntradaNumerica(glucosaInput);
+  const lecturaCarbos = leerEntradaNumerica(carbosInput);
+  const glucosa = lecturaGlucosa.valor || 0; 
+  const carbosBase = lecturaCarbos.valor || 0;
   const grasasToggle = document.getElementById('grasas-toggle');
   const conGrasas = !!(grasasToggle && grasasToggle.checked);
   const desgloseCarbos = calcularCarbosConGrasas(carbosBase, conGrasas, obtenerFactorGrasas());
@@ -2395,6 +2521,19 @@ function calcular(esNav = false) {
 
   if (document.activeElement === document.getElementById('glucosa') && carbosInput === '' && comidaKey !== 'corroborar') {
       document.getElementById('resultado').style.display = 'none';
+      return;
+  }
+
+  const intentoUsuario = !esNav && (window.__polarCalculoBoton || glucosaInput !== '' || carbosInput !== '');
+  if (lecturaGlucosa.invalido || lecturaGlucosa.negativo || lecturaCarbos.invalido || lecturaCarbos.negativo) {
+      const resInvalido = document.getElementById('resultado');
+      if (resInvalido) resInvalido.style.display = 'none';
+      if (intentoUsuario) {
+        if (lecturaGlucosa.negativo) avisoCalculo('La glucosa no puede ser un número negativo. Revisa el valor.');
+        else if (lecturaGlucosa.invalido) avisoCalculo('Escribe la glucosa con un número válido.');
+        else if (lecturaCarbos.negativo) avisoCalculo('Los carbohidratos no pueden ser un número negativo. Revisa el valor.');
+        else avisoCalculo('Escribe los carbohidratos con un número válido.');
+      }
       return;
   }
 
@@ -2438,6 +2577,12 @@ function calcular(esNav = false) {
   let dosisComida = usoRedondeoElite ? redondeoElite(dosisComidaExacta) : Math.round(dosisComidaExacta * 10) / 10;
   let dosisCorreccion = usoRedondeoElite ? redondeoElite(dosisCorreccionExacta) : Math.round(dosisCorreccionExacta * 10) / 10;
 
+  const claveExtrema = [glucosa, carbos, dosisFinal, comidaKey].join('|');
+  if (!esNav && !confirmarValoresExtremos(glucosa, carbos, dosisFinal, claveExtrema)) {
+    resDiv.style.display = 'none';
+    return;
+  }
+
   let protocoloClinicoHTML = "";
   let colorNumeroGemas = "var(--turquoise-strong)";
 
@@ -2470,27 +2615,52 @@ function calcular(esNav = false) {
     }
   }
 
+  ultimaDosisCalculada = {
+    dosis: dosisFinal,
+    glucosa: glucosa,
+    carbos: carbos,
+    tipoComida: comidaKey,
+    carbosBase: conGrasas ? carbosBase : null,
+    pctGrasas: conGrasas ? desgloseCarbos.pct : 0
+  };
+
   resDiv.className = "result-box";
   resDiv.innerHTML = `
-    <button class="btn-close-modal" onclick="document.getElementById('resultado').style.display='none'">×</button>
+    <button type="button" class="btn-close-modal" onclick="document.getElementById('resultado').style.display='none'">×</button>
     <h2>Dosis</h2>
-    <div class="result-number" style="color: ${colorNumeroGemas} !important;">${dosisFinal}<span class="dosis-unidad"> U</span></div>
+    <div class="result-number" style="color: ${colorNumeroGemas} !important;">${escapeHtml(dosisFinal)}<span class="dosis-unidad"> U</span></div>
     
-    <button class="btn-save" style="background: var(--turquoise-strong); color: #FFFFFF; margin-top: 0px; margin-bottom: 8px; font-size: 14px; padding: 10px; border-radius: 12px; box-shadow: 0 6px 20px rgba(8,131,135,0.2);" 
-    onclick="guardarDosisAplicada(event, ${dosisFinal}, ${glucosa}, ${carbos}, '${comidaKey}', ${conGrasas ? carbosBase : 'null'}, ${conGrasas ? desgloseCarbos.pct : 0})">Guardar Dosis</button>
+    <button type="button" id="btn-guardar-dosis" class="btn-save" style="background: var(--turquoise-strong); color: #FFFFFF; margin-top: 0px; margin-bottom: 8px; font-size: 14px; padding: 10px; border-radius: 12px; box-shadow: 0 6px 20px rgba(8,131,135,0.2);">Guardar Dosis</button>
     
     <div class="result-details" style="margin-top: 0px;">
-      ${conGrasas ? `<div class="desglose-grasas"><span>Carbos base <b>${fmtG(carbosBase)} g</b></span><span>+${fmtG(desgloseCarbos.pct)}% grasas <b>+${fmtG(desgloseCarbos.extra)} g</b></span><span class="total">Total <b>${fmtG(carbos)} g</b></span></div>` : ''}
-      Por Comida: <strong>${dosisComida} U</strong> (${fmtG(carbos)} g ÷ R${ratio})<br>
-      Corrección: <strong>${dosisCorreccion} U</strong> (Ideal: ${metaRestar} | FC: ${fc})
+      ${conGrasas ? `<div class="desglose-grasas"><span>Carbos base <b>${escapeHtml(fmtG(carbosBase))} g</b></span><span>+${escapeHtml(fmtG(desgloseCarbos.pct))}% grasas <b>+${escapeHtml(fmtG(desgloseCarbos.extra))} g</b></span><span class="total">Total <b>${escapeHtml(fmtG(carbos))} g</b></span></div>` : ''}
+      Por Comida: <strong>${escapeHtml(dosisComida)} U</strong> (${escapeHtml(fmtG(carbos))} g ÷ R${escapeHtml(ratio)})<br>
+      Corrección: <strong>${escapeHtml(dosisCorreccion)} U</strong> (Ideal: ${escapeHtml(metaRestar)} | FC: ${escapeHtml(fc)})
       ${ajusteTendencia}
       ${protocoloClinicoHTML}
     </div>
     <p class="aviso-dosis">${AVISO_MEDICO}</p>
     `;
+
+  const btnGuardarDosis = document.getElementById('btn-guardar-dosis');
+  if (btnGuardarDosis) {
+    btnGuardarDosis.addEventListener('click', function (ev) {
+      if (!ultimaDosisCalculada) return;
+      guardarDosisAplicada(
+        ev,
+        ultimaDosisCalculada.dosis,
+        ultimaDosisCalculada.glucosa,
+        ultimaDosisCalculada.carbos,
+        ultimaDosisCalculada.tipoComida,
+        ultimaDosisCalculada.carbosBase,
+        ultimaDosisCalculada.pctGrasas
+      );
+    });
+  }
     
   resDiv.style.display = "block"; 
-  despertarPolar(); 
+  despertarPolar();
+  if (!esNav) mostrarApoyoPolar();
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.POLAR_NO_SW) { 

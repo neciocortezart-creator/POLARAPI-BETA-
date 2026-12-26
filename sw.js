@@ -5,8 +5,8 @@
  * del código, el diseño, el nombre «Polar» o los recursos sin autorización escrita.
  * Ver LICENSE.
  */
-const CACHE_NAME = 'polar-elite-cache-v20';
-// v20 sustituye a las cachés anteriores.
+const CACHE_NAME = 'polar-elite-cache-v21';
+// v21 sustituye a las cachés anteriores.
 // Al activarse se borran las demás para que la PWA de iOS/Safari cargue esta versión.
 const ASSETS_TO_CACHE = [
   './',
@@ -17,11 +17,11 @@ const ASSETS_TO_CACHE = [
   './icon-512.png',
   './icon-maskable-512.png',
   './styles.css',
-  './styles.css?v=20',
+  './styles.css?v=21',
   './app.js',
-  './app.js?v=20',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-  'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
+  './app.js?v=21',
+  './supabase.js',
+  './html2pdf.bundle.min.js',
   'https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap'
 ];
 
@@ -41,7 +41,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// 2. ACTIVACIÓN: borra cualquier caché que no sea v20 y recarga las ventanas
+// 2. ACTIVACIÓN: borra cualquier caché que no sea v21 y recarga las ventanas
 //    que seguían mostrando una versión anterior.
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
