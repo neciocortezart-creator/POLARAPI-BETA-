@@ -15,6 +15,9 @@
   <meta name="apple-mobile-web-app-title" content="Polar">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#088387">
+  <meta name="referrer" content="no-referrer">
+  <!-- CSP: scripts propios e inline actuales (onclick); estilos propios + Nunito; conexión solo a este origen y Supabase. html2pdf usa workers/blobs. Ko-fi es un enlace, no un origen de carga. Los handlers inline se mantienen para no romper login, cálculo, PDF ni el resto de la app. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self' blob:; manifest-src 'self'; media-src 'self' blob:;">
   
   <title>App Polar</title>
   
@@ -22,16 +25,16 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.json">
 
-  <!-- CONEXIÓN SUPABASE -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- LIBRERÍA PDF -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- CONEXIÓN SUPABASE (copia local 2.116.0, compatible con el cliente actual) -->
+  <script src="supabase.js"></script>
+  <!-- LIBRERÍA PDF (copia local html2pdf 0.10.1, para CSP y modo offline) -->
+  <script src="html2pdf.bundle.min.js"></script>
 
   <!-- ESTILOS -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20">
+  <link rel="stylesheet" href="styles.css?v=21">
 
   <style>
     /* Área táctil amplia y respuesta instantánea al toque en iPhone */
@@ -92,7 +95,7 @@
     <h2>Polar</h2>
     <p id="login-subtitulo">Calculadora de carbohidratos e insulina</p>
     <p class="aviso-medico">Polar es una herramienta de apoyo. No reemplaza las indicaciones de tu médico.</p>
-    <a class="link-donar" href="https://ko-fi.com/polarapp" target="_blank" rel="noopener">Apoya Polar</a>
+    <a class="link-donar" href="https://ko-fi.com/polarapp" target="_blank" rel="noopener noreferrer">Apoya Polar</a>
     <div id="login-ok" role="status"></div>
     <div id="login-error" role="alert"></div>
 
@@ -166,7 +169,7 @@
       <button class="btn-small" style="flex: 1; padding: 8px; border-radius: 10px; font-size: 12px; font-weight: 800; background: var(--text-primary); color: white; border: none; cursor: pointer;" onclick="cerrarSesion()">Cerrar sesión</button>
     </div>
 
-    <a class="btn-menu-lateral" href="https://ko-fi.com/polarapp" target="_blank" rel="noopener">Apoya Polar ☕</a>
+    <a class="btn-menu-lateral apoyo-polar" href="https://ko-fi.com/polarapp" target="_blank" rel="noopener noreferrer">Apoya Polar ☕</a>
 
     <button type="button" class="btn-menu-lateral" onclick="switchTab('guia')">
       <div class="icon-24">
@@ -279,7 +282,7 @@
     <!-- VENTANA MODAL DE RESULTADO: FUERA DEL FORMULARIO -->
     <div id="resultado" class="result-box"></div>
 
-    <aside class="donar-card donar-card-inicio">
+    <aside class="donar-card donar-card-inicio apoyo-polar">
       <svg class="donar-oso" viewBox="0 0 120 96" aria-hidden="true">
         <rect x="2" y="2" width="116" height="92" rx="18" fill="#088387"/>
         <rect x="34" y="44" width="46" height="22" rx="3" fill="#2C3A40"/>
@@ -303,7 +306,7 @@
       </svg>
       <div class="donar-cuerpo">
         <p>Polar es gratis. Si te ayuda, puedes invitarnos un café para seguir mejorándola y mantenerla funcionando.</p>
-        <a class="btn-donar" href="https://ko-fi.com/polarapp" target="_blank" rel="noopener">Apoyar Polar ☕</a>
+        <a class="btn-donar" href="https://ko-fi.com/polarapp" target="_blank" rel="noopener noreferrer">Apoyar Polar ☕</a>
       </div>
     </aside>
 
@@ -496,7 +499,7 @@
         
         <button id="btn-guardar-config" class="btn-accent" style="margin-top: 10px; background: var(--turquoise-strong); padding: 12px; font-size: 16px; border-radius: 12px;" onclick="guardarConfig()">Guardar Todo</button>
 
-        <aside class="donar-card">
+        <aside class="donar-card apoyo-polar">
           <svg class="donar-oso" viewBox="0 0 120 96" aria-hidden="true">
             <rect x="2" y="2" width="116" height="92" rx="18" fill="#088387"/>
             <rect x="34" y="44" width="46" height="22" rx="3" fill="#2C3A40"/>
@@ -520,7 +523,7 @@
           </svg>
           <div class="donar-cuerpo">
             <p>Polar es gratis. Si te ayuda, puedes invitarnos un café para seguir mejorándola y mantenerla funcionando.</p>
-            <a class="btn-donar" href="https://ko-fi.com/polarapp" target="_blank" rel="noopener">Apoyar Polar ☕</a>
+            <a class="btn-donar" href="https://ko-fi.com/polarapp" target="_blank" rel="noopener noreferrer">Apoyar Polar ☕</a>
           </div>
         </aside>
       </div>
@@ -606,11 +609,11 @@
           </details>
           <details>
             <summary>¿Cómo apoyo a Polar?</summary>
-            <p>Polar es gratis. Si te ayuda, toca Apoya Polar. El enlace está en el menú, en Inicio y en Configuración.</p>
+            <p>Polar es gratis. Si te ayuda, toca Apoya Polar. El enlace está en la pantalla de entrada. Después de calcular una dosis, también aparece un rato en Inicio, en el menú y en Configuración.</p>
           </details>
           <details>
             <summary>¿Puedo borrar mi cuenta?</summary>
-            <p>Desde la app no se borra la cuenta. Cerrar sesión saca tus datos de este teléfono. En Guardados, Borrar Todo el Historial elimina los registros: te pide tu contraseña o escribir BORRAR. El correo de la cuenta sigue existiendo.</p>
+            <p>Desde la app no se borra la cuenta. Cerrar sesión saca tus datos de este teléfono. En Guardados, Borrar Todo el Historial elimina los registros: te pide la contraseña de tu cuenta. El correo de la cuenta sigue existiendo.</p>
           </details>
         </div>
       </div>
@@ -667,7 +670,7 @@
 </div>
 
 <!-- LÓGICA DE LA APP -->
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 
 <!-- CIERRE INMEDIATO Y DESENFOQUE PROFESIONAL -->
 <script>

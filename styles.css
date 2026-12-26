@@ -66,6 +66,10 @@ body { background-color: var(--bg-polar); color: var(--text-primary); padding: 2
 .login-box .aviso-medico, .aviso-medico { font-size: 12px; font-weight: 800; line-height: 1.35; color: var(--text-primary); opacity: 1; background: rgba(8,131,135,0.08); border-radius: 12px; padding: 8px 10px; margin: 0 0 8px; text-align: left; }
 .link-donar { display: block; margin: 0 0 12px; text-align: center; font-size: 12px; font-weight: 800; color: var(--turquoise-strong); text-decoration: none; opacity: 0.8; }
 .donar-card { display: flex; gap: 10px; align-items: center; margin: 14px 0 8px; padding: 12px; border-radius: 16px; background: var(--white); color: var(--text-primary); border: 1px solid var(--input-border); text-align: left; }
+.apoyo-polar { overflow: hidden; max-height: 0; opacity: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; pointer-events: none; visibility: hidden; transition: max-height 0.35s ease, opacity 0.35s ease, margin 0.35s ease, padding 0.35s ease, border-width 0.35s ease, visibility 0.35s ease; }
+.apoyo-polar.apoyo-polar-visible { max-height: 240px; opacity: 1; pointer-events: auto; visibility: visible; }
+.donar-card.apoyo-polar.apoyo-polar-visible { margin: 14px 0 8px; padding: 12px; border-width: 1px; }
+a.btn-menu-lateral.apoyo-polar.apoyo-polar-visible { margin: 0 0 16px 0; padding: 12px; border-width: 1px; max-height: 64px; }
 .card-settings .donar-card { background: var(--bg-polar); }
 .donar-oso { width: 92px; height: 74px; flex: 0 0 92px; display: block; }
 .donar-cuerpo { min-width: 0; flex: 1; }
