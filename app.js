@@ -252,7 +252,10 @@ function switchTab(tabId) {
   const radar = document.getElementById('radar-precision');
   if (radar) radar.style.display = 'none';
   const donarInicio = document.querySelector('.donar-card-inicio');
-  if (donarInicio) donarInicio.style.display = '';
+  if (donarInicio) {
+    if (tabId === 'home') donarInicio.style.removeProperty('display');
+    else donarInicio.style.display = 'none';
+  }
 
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
 
