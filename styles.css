@@ -600,29 +600,6 @@ button:disabled { opacity: .45; }
 }
 #polar-btn-actualizar:disabled { opacity: 0.7; }
 
-.favoritos-fila {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: 0 0 2px;
-  margin: 0 0 8px;
-  scrollbar-width: none;
-}
-.favoritos-fila::-webkit-scrollbar { display: none; }
-.fav-chip {
-  flex: 0 0 auto;
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 1px solid var(--input-border);
-  border-radius: 999px;
-  background: var(--white);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-}
-.fav-chip-add { color: var(--turquoise-strong); border-color: rgba(8,131,135,0.35); }
 .ultima-dosis {
   margin: 8px 2px 0;
   font-size: 12px;

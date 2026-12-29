@@ -174,7 +174,7 @@ function migrarGlobalSiFalta(base, uid) {
 }
 function borrarDatosLocalesDe(uid) {
   if (uid) {
-    ['polar_config', 'polar_cola_sync', 'polar_config_pendiente', 'citas_polar', 'historial_polar', 'polar_redondeo_activo', 'polar_favoritos'].forEach((base) => {
+    ['polar_config', 'polar_cola_sync', 'polar_config_pendiente', 'citas_polar', 'historial_polar', 'polar_redondeo_activo'].forEach((base) => {
       localStorage.removeItem(base + '_' + uid);
     });
     localStorage.removeItem('polar_nombre_lider_' + uid);
@@ -1453,7 +1453,6 @@ function pintarTodo() {
   actualizarTextosComida();
   actualizarContactosUI();
   renderCitas();
-  renderFavoritos();
   renderUltimaDosis();
   renderGraficoPicos();
   verificarCitasProximas();
@@ -1494,7 +1493,6 @@ function adoptarConfigDeUsuario(user) {
   migrarGlobalSiFalta('citas_polar', uid);
   migrarGlobalSiFalta('polar_cola_sync', uid);
   migrarGlobalSiFalta('polar_redondeo_activo', uid);
-  migrarGlobalSiFalta('polar_favoritos', uid);
 }
 async function activarSesion(user, opts) {
   opts = opts || {};
@@ -2825,59 +2823,6 @@ function calcular(esNav = false) {
   if (!esNav) mostrarApoyoPolar();
 }
 
-function leerFavoritos() { return leerJsonUsuario('polar_favoritos', []); }
-function guardarFavoritosLocal(v) { guardarJsonUsuario('polar_favoritos', v); }
-
-function renderFavoritos() {
-  const fila = document.getElementById('favoritos-fila');
-  if (!fila) return;
-  const lista = leerFavoritos();
-  fila.replaceChildren();
-  lista.forEach((fav) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'fav-chip';
-    btn.textContent = fav.nombre + ' · ' + fav.carbos + ' g';
-    btn.addEventListener('click', function () { cargarFavorito(fav.id); });
-    fila.appendChild(btn);
-  });
-  const add = document.createElement('button');
-  add.type = 'button';
-  add.className = 'fav-chip fav-chip-add';
-  add.textContent = lista.length ? 'Guardar' : 'Guardar comida';
-  add.addEventListener('click', guardarFavoritoActual);
-  fila.appendChild(add);
-}
-
-function cargarFavorito(id) {
-  const fav = leerFavoritos().find((f) => String(f.id) === String(id));
-  const input = document.getElementById('carbos');
-  if (!fav || !input) return;
-  input.value = String(fav.carbos);
-  if (typeof actualizarDesgloseCarbos === 'function') actualizarDesgloseCarbos();
-  input.focus();
-}
-
-function guardarFavoritoActual() {
-  const input = document.getElementById('carbos');
-  const lectura = leerEntradaNumerica(input ? input.value : '');
-  if (!lectura || lectura.vacio || lectura.invalido || lectura.negativo || !(lectura.valor > 0)) {
-    alert('Escribe los carbohidratos de esta comida para guardarla.');
-    return;
-  }
-  const nombre = (prompt('Nombre de esta comida:') || '').trim();
-  if (!nombre) return;
-  const lista = leerFavoritos();
-  if (lista.length >= 12) {
-    alert('Puedes guardar hasta 12 comidas favoritas.');
-    return;
-  }
-  lista.push({ id: Date.now(), nombre: nombre.slice(0, 40), carbos: lectura.valor });
-  guardarFavoritosLocal(lista);
-  renderFavoritos();
-  sincronizarFavoritosNube();
-}
-
 function renderUltimaDosis() {
   const el = document.getElementById('ultima-dosis');
   if (!el) return;
@@ -2926,17 +2871,6 @@ async function sincronizarCitasNube() {
   }
 }
 
-async function sincronizarFavoritosNube() {
-  const uid = localStorage.getItem('polar_user_id');
-  if (!uid || !polarDb || !polarDb.auth) return false;
-  try {
-    const { error } = await polarDb.auth.updateUser({ data: { favoritos_polar: leerFavoritos() } });
-    return !error;
-  } catch (e) {
-    return false;
-  }
-}
-
 function fusionarPorId(locales, remotos) {
   const mapa = new Map();
   (Array.isArray(remotos) ? remotos : []).forEach((item) => {
@@ -2951,19 +2885,14 @@ function fusionarPorId(locales, remotos) {
 async function sincronizarExtrasNube(user) {
   const meta = (user && user.user_metadata) || {};
   const citasLocal = leerCitas();
-  const favLocal = leerFavoritos();
   const citas = fusionarPorId(citasLocal, meta.citas_polar);
-  const favs = fusionarPorId(favLocal, meta.favoritos_polar);
   guardarCitas(citas);
-  guardarFavoritosLocal(favs);
   renderCitas();
-  renderFavoritos();
   if (citasLocal.length || (Array.isArray(meta.citas_polar) && meta.citas_polar.length)) await sincronizarCitasNube();
-  if (favLocal.length || (Array.isArray(meta.favoritos_polar) && meta.favoritos_polar.length)) await sincronizarFavoritosNube();
 }
 
 async function borrarCuentaPolar() {
-  const aviso = 'Esto borra tu cuenta de Polar y tus datos: historial, configuración, citas y favoritos. No se puede deshacer.';
+  const aviso = 'Esto borra tu cuenta de Polar y tus datos: historial, configuración y citas. No se puede deshacer.';
   if (!confirm(aviso)) return;
   const clave = prompt('Para confirmar, escribe la contraseña de tu cuenta:');
   if (clave === null) return;

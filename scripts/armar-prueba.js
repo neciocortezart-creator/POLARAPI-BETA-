@@ -31,7 +31,7 @@ html = html.replace('<h2>Polar</h2>', '<h2>Polar</h2>\n    <p class="aviso-medic
 fs.writeFileSync(path.join(dest, 'index.html'), html);
 
 let sw = fs.readFileSync(path.join(dest, 'sw.js'), 'utf8');
-sw = sw.replace("'./polar-update.js?v=24',", "'./polar-update.js?v=24',\n  './polar-mock.js',\n  './estilos-prueba.css',");
+sw = sw.replace("'./polar-update.js?v=25',", "'./polar-update.js?v=25',\n  './polar-mock.js',\n  './estilos-prueba.css',");
 fs.writeFileSync(path.join(dest, 'sw.js'), sw);
 
 fs.writeFileSync(path.join(dest, 'LEEME-PRUEBA.txt'), [

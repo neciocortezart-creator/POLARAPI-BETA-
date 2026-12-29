@@ -37,10 +37,6 @@
         user_metadata: {
           nombre_lider: 'Paciente Prueba',
           config_elite: sampleConfig,
-          favoritos_polar: [
-            { id: 101, nombre: 'Pan', carbos: 30 },
-            { id: 102, nombre: 'Yogur', carbos: 18 }
-          ],
           citas_polar: [
             { id: 201, fecha: '2026-12-30', hora: '10:00', specialist: 'Control de prueba' }
           ]

@@ -5,10 +5,10 @@
  * del código, el diseño, el nombre «Polar» o los recursos sin autorización escrita.
  * Ver LICENSE.
  */
-const CACHE_NAME = 'polar-elite-cache-v24';
-// v24: la copia en uso sale siempre del mismo caché, para no mezclar
-// archivos viejos y nuevos. La versión publicada se consulta en
-// polar-version.json. El service worker nuevo espera el toque en Actualizar.
+const CACHE_NAME = 'polar-elite-cache-v25';
+// v25: la copia en uso sale siempre del mismo caché, para no mezclar
+// archivos viejos y nuevos. El aviso compara huellas HEAD de los archivos
+// publicados. El service worker nuevo espera el toque en Actualizar.
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -18,11 +18,11 @@ const ASSETS_TO_CACHE = [
   './icon-512.png',
   './icon-maskable-512.png',
   './styles.css',
-  './styles.css?v=24',
+  './styles.css?v=25',
   './app.js',
-  './app.js?v=24',
+  './app.js?v=25',
   './polar-update.js',
-  './polar-update.js?v=24',
+  './polar-update.js?v=25',
   './supabase.js',
   './html2pdf.bundle.min.js',
   'https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap'
@@ -33,8 +33,18 @@ function versionDeCache(nombre) {
   return m ? Number(m[1]) : 0;
 }
 
-function esConsultaVersion(url) {
-  return /\/polar-version\.json$/i.test(url.pathname);
+async function refrescarCache() {
+  const cache = await caches.open(CACHE_NAME);
+  await Promise.all(ASSETS_TO_CACHE.map(async (url) => {
+    const destino = new URL(url, self.location).href;
+    const req = destino.startsWith(self.location.origin)
+      ? new Request(destino, { cache: 'reload' })
+      : destino;
+    try {
+      const res = await fetch(req);
+      if (res && (res.status === 200 || res.type === 'opaque')) await cache.put(req, res.clone());
+    } catch (e) {}
+  }));
 }
 
 self.addEventListener('install', (event) => {
@@ -79,7 +89,13 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   const data = event && event.data;
-  if (data && data.type === 'POLAR_SKIP_WAITING') self.skipWaiting();
+  if (!data) return;
+  if (data.type === 'POLAR_SKIP_WAITING') self.skipWaiting();
+  if (data.type === 'POLAR_REFRESCAR') {
+    event.waitUntil(refrescarCache().then(() => {
+      if (event.ports && event.ports[0]) event.ports[0].postMessage({ ok: true });
+    }));
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -97,15 +113,6 @@ self.addEventListener('fetch', (event) => {
   };
 
   if (url.origin === self.location.origin) {
-    if (esConsultaVersion(url)) {
-      event.respondWith(
-        fetch(new Request(req.url, { cache: 'no-store', credentials: 'same-origin' })).catch(() =>
-          new Response('', { status: 503, statusText: 'Sin version' })
-        )
-      );
-      return;
-    }
-
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       const enCache = await cache.match(req);
