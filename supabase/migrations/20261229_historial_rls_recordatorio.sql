@@ -1,0 +1,12 @@
+-- Recordatorio: no aplicar desde la prueba.
+-- historial_polar debe seguir con RLS activo y políticas por auth.uid().
+-- Esta migración no crea tablas nuevas. Favoritos y citas van en user_metadata.
+
+-- Ejemplo de alcance, solo si al revisar el proyecto faltara alguna política:
+-- alter table public.historial_polar enable row level security;
+-- create policy historial_select_own on public.historial_polar
+--   for select using (auth.uid() = paciente_id);
+-- create policy historial_insert_own on public.historial_polar
+--   for insert with check (auth.uid() = paciente_id);
+-- create policy historial_delete_own on public.historial_polar
+--   for delete using (auth.uid() = paciente_id);

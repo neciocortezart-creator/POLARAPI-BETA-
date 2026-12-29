@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=22">
+  <link rel="stylesheet" href="styles.css?v=25">
 
   <style>
     /* Área táctil amplia y respuesta instantánea al toque en iPhone */
@@ -60,6 +60,10 @@
 </head>
 <body>
 <div id="polar-boot-error" role="alert"><div id="polar-boot-error-txt"></div><button type="button" onclick="location.reload()">Recargar</button></div>
+<div id="polar-aviso-update" hidden role="status" aria-live="polite">
+  <p>Hay una nueva actualización de Polar</p>
+  <button type="button" id="polar-btn-actualizar">Actualizar</button>
+</div>
 <script>
 /* Vigilante de arranque: si app.js no corre o se cae, igual muestra el login y el error */
 (function(){
@@ -277,6 +281,7 @@
       <!-- BOTÓN DIRECTO DE CÁLCULO -->
       <div id="aviso-config-faltante" class="aviso-config card-full" style="display:none"></div>
       <button type="submit" class="btn-main card-full" style="margin-top: 0;">Calcular Dosis</button>
+      <p id="ultima-dosis" class="ultima-dosis card-full" hidden></p>
     </form>
 
     <!-- VENTANA MODAL DE RESULTADO: FUERA DEL FORMULARIO -->
@@ -643,6 +648,11 @@
           <input type="text" id="input-nuevo-nombre" placeholder="Tu nombre" style="margin-bottom: 0; flex: 1;">
           <button class="btn-accent" style="margin-top: 0; width: auto; padding: 0 20px; background: var(--turquoise-strong);" onclick="guardarNombreUsuario()">Guardar</button>
         </div>
+        <div class="borrar-cuenta-box">
+          <h3>Borrar cuenta</h3>
+          <p>Esto elimina tu cuenta y tus datos de Polar: historial, configuración y citas. No se puede deshacer.</p>
+          <button type="button" class="btn-save bg-rojo-alerta" onclick="borrarCuentaPolar()">Borrar mi cuenta</button>
+        </div>
       </div>
     </div>
 
@@ -670,7 +680,8 @@
 </div>
 
 <!-- LÓGICA DE LA APP -->
-<script src="app.js?v=22"></script>
+<script src="app.js?v=25"></script>
+<script src="polar-update.js?v=25"></script>
 
 <!-- CIERRE INMEDIATO Y DESENFOQUE PROFESIONAL -->
 <script>

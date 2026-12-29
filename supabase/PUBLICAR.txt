@@ -1,0 +1,32 @@
+Pasos de backend para publicar (no aplicarlos desde esta prueba)
+
+La app de esta rama puede funcionar sin estos pasos: las citas quedan
+en el teléfono y, si la cuenta ya permite user_metadata, también viajan
+con la sesión. Si el servidor rechaza ese campo, la app sigue con la copia local.
+
+1. No hace falta una tabla nueva para las citas.
+   Se guardan en user_metadata del usuario autenticado:
+   - citas_polar
+   La configuración ya usaba user_metadata.config_elite.
+
+2. Borrar cuenta sí necesita una Edge Function, porque el navegador no puede
+   borrar un usuario de Auth ni debe llevar la service role.
+
+   Archivo listo: supabase/functions/delete-account/index.ts
+
+   Publicar, cuando se decida pasar a producción:
+   - Desplegar delete-account con verify_jwt = true
+   - En el proyecto, secretos de la función:
+     SUPABASE_URL
+     SUPABASE_ANON_KEY
+     SUPABASE_SERVICE_ROLE_KEY
+   - La service role no se pone en index.html, app.js ni en GitHub Pages.
+
+   La función lee el JWT del usuario, rechaza un id ajeno en el cuerpo,
+   borra solo historial_polar de ese paciente_id y después borra solo esa cuenta.
+
+3. RLS de historial_polar debe seguir limitando cada fila a auth.uid().
+   Esta prueba no cambia el proyecto rgwawwdldqodzmsizean ni sus datos.
+
+4. Hasta publicar la función, Borrar mi cuenta avisa que todavía no está
+   disponible en el servidor y no borra nada.
