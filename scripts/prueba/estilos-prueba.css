@@ -1,0 +1,24 @@
+#polar-cinta-prueba {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  z-index: 100003;
+  background: #2C3A40;
+  color: #fff;
+  border-radius: 12px;
+  padding: 8px 10px;
+  font: 800 11px/1.35 Nunito, sans-serif;
+  box-shadow: 0 8px 20px rgba(0,0,0,.2);
+}
+#polar-cinta-prueba button {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: #088387;
+  color: #fff;
+  font-weight: 900;
+}

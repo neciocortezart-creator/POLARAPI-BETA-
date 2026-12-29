@@ -5,176 +5,91 @@
  * del código, el diseño, el nombre «Polar» o los recursos sin autorización escrita.
  * Ver LICENSE.
  *
- * Aviso de actualización: compara la copia en uso con la publicada.
- * No recarga sola: espera el toque en Actualizar.
+ * Aviso de actualización. Consulta solo polar-version.json.
+ * La copia en uso no cambia hasta el toque en Actualizar.
  */
 (function () {
-  const ARCHIVOS_HUELLA = [
-    './index.html',
-    './app.js',
-    './styles.css',
-    './sw.js',
-    './polar-update.js',
-    './manifest.json'
-  ];
-  const INTERVALO_MS = 90000;
-  const CLAVE_TAP = 'polar_update_tap';
+  const CLAVE_ACEPTADA = 'polar_version_aceptada';
+  const INTERVALO_MS = 5 * 60 * 1000;
+  const VERSION_URL = './polar-version.json';
 
-  let huellaEnUso = '';
-  let avisoVisible = false;
   let buscando = false;
   let aplicando = false;
   let recargaPedida = false;
   let intervaloId = 0;
+  let versionPublicada = '';
 
-  function avisoEl() {
-    return document.getElementById('polar-aviso-update');
-  }
-
-  function btnEl() {
-    return document.getElementById('polar-btn-actualizar');
-  }
+  function avisoEl() { return document.getElementById('polar-aviso-update'); }
+  function btnEl() { return document.getElementById('polar-btn-actualizar'); }
 
   function enLinea() {
     return typeof navigator.onLine !== 'boolean' || navigator.onLine;
   }
 
-  function hexDeBuffer(buffer) {
-    return Array.from(new Uint8Array(buffer)).map(function (b) {
-      return b.toString(16).padStart(2, '0');
-    }).join('');
+  function leerAceptada() {
+    try { return localStorage.getItem(CLAVE_ACEPTADA) || ''; } catch (e) { return ''; }
   }
 
-  async function sha256Hex(buffer) {
-    if (window.crypto && crypto.subtle && crypto.subtle.digest) {
-      const hash = await crypto.subtle.digest('SHA-256', buffer);
-      return hexDeBuffer(hash);
-    }
-    const bytes = new Uint8Array(buffer);
-    let h = 2166136261;
-    for (let i = 0; i < bytes.length; i++) {
-      h ^= bytes[i];
-      h = Math.imul(h, 16777619);
-    }
-    return (h >>> 0).toString(16) + ':' + bytes.length;
+  function guardarAceptada(id) {
+    try { localStorage.setItem(CLAVE_ACEPTADA, String(id || '')); } catch (e) {}
   }
 
-  async function huellaDeBuffers(buffers) {
-    const partes = [];
-    for (let i = 0; i < ARCHIVOS_HUELLA.length; i++) {
-      partes.push(ARCHIVOS_HUELLA[i] + ':' + await sha256Hex(buffers[i]));
-    }
-    return partes.join('|');
+  function usoPrevioDePolar() {
+    try {
+      if (localStorage.getItem('polar_session_activa') === 'true') return true;
+      if (localStorage.getItem('polar_user_id')) return true;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (k.indexOf('historial_polar') === 0 || k.indexOf('polar_config_') === 0) return true;
+      }
+    } catch (e) {}
+    return false;
   }
 
-  async function buffersDesdeRed() {
-    const buffers = [];
-    for (let i = 0; i < ARCHIVOS_HUELLA.length; i++) {
-      const res = await fetch(ARCHIVOS_HUELLA[i], {
-        cache: 'no-store',
-        credentials: 'same-origin'
-      });
-      if (!res || !res.ok) throw new Error('red');
-      buffers.push(await res.arrayBuffer());
-    }
-    return buffers;
+  function pareceHtml(texto) {
+    const t = String(texto || '').trim().slice(0, 80).toLowerCase();
+    return t.indexOf('<!doctype') === 0 || t.indexOf('<html') === 0 || t.indexOf('<head') === 0;
   }
 
-  async function cachePolar() {
-    if (!window.caches || !caches.keys) return null;
-    const names = await caches.keys();
-    const nombre = names.find(function (n) {
-      return String(n).indexOf('polar-elite-cache-') === 0;
-    });
-    if (!nombre) return null;
-    return caches.open(nombre);
-  }
-
-  async function bufferDesdeCache(cache, ruta) {
-    const abs = new URL(ruta, location.href);
-    const intentos = [ruta, abs.href, ruta.replace(/^\.\//, '')];
-    if (ruta === './index.html') intentos.push('./', abs.origin + abs.pathname.replace(/index\.html$/i, ''));
-    for (let i = 0; i < intentos.length; i++) {
-      const res = await cache.match(intentos[i]);
-      if (res) return res.arrayBuffer();
+  async function leerVersionPublicada() {
+    if (window.POLAR_PRUEBA && typeof window.polarPruebaVersionPublicada === 'function') {
+      const simulada = window.polarPruebaVersionPublicada();
+      if (simulada) return String(simulada);
     }
-    const keys = await cache.keys();
-    const nombre = abs.pathname.split('/').pop();
-    for (let i = 0; i < keys.length; i++) {
-      try {
-        const u = new URL(keys[i].url);
-        if (u.origin === abs.origin && u.pathname.split('/').pop() === nombre) {
-          const res = await cache.match(keys[i]);
-          if (res) return res.arrayBuffer();
-        }
-      } catch (e) {}
+    const res = await fetch(VERSION_URL, { cache: 'no-store', credentials: 'same-origin' });
+    if (!res || !res.ok) throw new Error('sin-version');
+    const tipo = String(res.headers.get('content-type') || '').toLowerCase();
+    const texto = await res.text();
+    if (pareceHtml(texto)) throw new Error('version-invalida');
+    if (tipo && tipo.indexOf('json') < 0 && tipo.indexOf('text/plain') < 0 && tipo.indexOf('javascript') < 0) {
+      throw new Error('version-tipo');
     }
-    return null;
-  }
-
-  async function huellaDesdeCache() {
-    const cache = await cachePolar();
-    if (!cache) return '';
-    const buffers = [];
-    for (let i = 0; i < ARCHIVOS_HUELLA.length; i++) {
-      const buf = await bufferDesdeCache(cache, ARCHIVOS_HUELLA[i]);
-      if (!buf) return '';
-      buffers.push(buf);
-    }
-    return huellaDeBuffers(buffers);
-  }
-
-  async function huellaDesdeRed() {
-    return huellaDeBuffers(await buffersDesdeRed());
+    let data;
+    try { data = JSON.parse(texto); } catch (e) { throw new Error('version-json'); }
+    const id = data && (data.id || data.version);
+    if (!id || typeof id !== 'string' || id.length > 120) throw new Error('version-id');
+    return id;
   }
 
   function mostrarAviso() {
     const box = avisoEl();
-    if (!box) return;
-    if (!enLinea()) return;
+    if (!box || !enLinea()) return;
     box.hidden = false;
-    avisoVisible = true;
   }
 
   function ocultarAviso() {
     const box = avisoEl();
     if (box) box.hidden = true;
-    avisoVisible = false;
   }
 
-  async function registrarSW() {
-    if (!('serviceWorker' in navigator) || !location.protocol.startsWith('http') || window.POLAR_NO_SW) {
-      return null;
-    }
+  async function registroSW() {
+    if (!('serviceWorker' in navigator) || !location.protocol.startsWith('http') || window.POLAR_NO_SW) return null;
     try {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) return reg;
+      const actual = await navigator.serviceWorker.getRegistration();
+      if (actual) return actual;
       return await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
     } catch (e) {
       return null;
-    }
-  }
-
-  async function pedirUpdateSW(reg) {
-    if (!reg || typeof reg.update !== 'function') return;
-    try { await reg.update(); } catch (e) {}
-  }
-
-  function hayWorkerEsperando(reg) {
-    return !!(reg && reg.waiting && navigator.serviceWorker.controller);
-  }
-
-  async function fijarHuellaInicial() {
-    if (enLinea()) {
-      try {
-        huellaEnUso = await huellaDesdeRed();
-        return;
-      } catch (e) {}
-    }
-    try {
-      huellaEnUso = await huellaDesdeCache();
-    } catch (e) {
-      huellaEnUso = '';
     }
   }
 
@@ -186,26 +101,32 @@
     }
     buscando = true;
     try {
-      const reg = await registrarSW();
-      await pedirUpdateSW(reg);
+      const reg = await registroSW();
+      if (reg && typeof reg.update === 'function') {
+        try { await reg.update(); } catch (e) {}
+      }
 
-      let huellaPublicada = '';
+      let publicada = '';
       try {
-        huellaPublicada = await huellaDesdeRed();
+        publicada = await leerVersionPublicada();
       } catch (e) {
-        if (!enLinea()) ocultarAviso();
+        return;
+      }
+      versionPublicada = publicada;
+
+      const aceptada = leerAceptada();
+      if (!aceptada) {
+        if (!usoPrevioDePolar() && !(reg && reg.waiting)) {
+          guardarAceptada(publicada);
+          ocultarAviso();
+          return;
+        }
+        mostrarAviso();
         return;
       }
 
-      if (!huellaEnUso) {
-        huellaEnUso = huellaPublicada;
-        return;
-      }
-
-      const distinta = huellaPublicada !== huellaEnUso;
-      const espera = hayWorkerEsperando(reg);
-      if (distinta || espera) mostrarAviso();
-      else if (!aplicando) ocultarAviso();
+      if (publicada !== aceptada || (reg && reg.waiting && navigator.serviceWorker.controller)) mostrarAviso();
+      else ocultarAviso();
     } finally {
       buscando = false;
     }
@@ -214,7 +135,6 @@
   function recargarApp() {
     if (recargaPedida) return;
     recargaPedida = true;
-    try { sessionStorage.setItem(CLAVE_TAP, String(Date.now())); } catch (e) {}
     window.location.reload();
   }
 
@@ -227,16 +147,20 @@
       btn.textContent = 'Actualizando…';
     }
     try {
-      const reg = await registrarSW();
+      if (window.POLAR_PRUEBA && typeof window.polarPruebaAplicarVersion === 'function') {
+        window.polarPruebaAplicarVersion();
+      }
+      const publicada = versionPublicada || await leerVersionPublicada().catch(() => '');
+      const reg = await registroSW();
       if (reg) {
-        await pedirUpdateSW(reg);
+        try { await reg.update(); } catch (e) {}
         const worker = reg.waiting || reg.installing;
         if (worker) {
           try { worker.postMessage({ type: 'POLAR_SKIP_WAITING' }); } catch (e) {}
         }
         if (reg.waiting) {
           await new Promise(function (resolve) {
-            const t = setTimeout(resolve, 2500);
+            const t = setTimeout(resolve, 3000);
             navigator.serviceWorker.addEventListener('controllerchange', function () {
               clearTimeout(t);
               resolve();
@@ -245,26 +169,13 @@
           });
         }
       }
+      if (publicada) guardarAceptada(publicada);
     } catch (e) {}
     recargarApp();
   }
 
-  function alMensajeSW(event) {
-    const data = event && event.data;
-    if (!data || data.type !== 'POLAR_ACTUALIZACION_LISTA') return;
-    buscarActualizacion();
-  }
-
   function alVisible() {
     if (document.visibilityState === 'visible') buscarActualizacion();
-  }
-
-  function iniciarIntervalo() {
-    if (intervaloId) return;
-    intervaloId = window.setInterval(function () {
-      if (document.visibilityState === 'hidden') return;
-      buscarActualizacion();
-    }, INTERVALO_MS);
   }
 
   async function iniciar() {
@@ -275,15 +186,34 @@
     });
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.addEventListener('message', alMensajeSW);
+      navigator.serviceWorker.addEventListener('message', function (event) {
+        const data = event && event.data;
+        if (data && data.type === 'POLAR_ACTUALIZACION_LISTA') buscarActualizacion();
+      });
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (aplicando) recargarApp();
       });
+      if (!navigator.serviceWorker.controller) {
+        const reg = await registroSW();
+        if (reg && reg.waiting) {
+          try { reg.waiting.postMessage({ type: 'POLAR_SKIP_WAITING' }); } catch (e) {}
+        } else if (reg && reg.installing) {
+          reg.installing.addEventListener('statechange', function () {
+            if (reg.waiting && !navigator.serviceWorker.controller) {
+              try { reg.waiting.postMessage({ type: 'POLAR_SKIP_WAITING' }); } catch (e) {}
+            }
+          });
+        }
+      }
     }
 
-    await fijarHuellaInicial();
     await buscarActualizacion();
-    iniciarIntervalo();
+    if (!intervaloId) {
+      intervaloId = window.setInterval(function () {
+        if (document.visibilityState === 'hidden') return;
+        buscarActualizacion();
+      }, INTERVALO_MS);
+    }
   }
 
   window.polarBuscarActualizacion = buscarActualizacion;
@@ -295,9 +225,6 @@
   window.addEventListener('pageshow', function () { buscarActualizacion(); });
   window.addEventListener('focus', function () { buscarActualizacion(); });
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { iniciar(); });
-  } else {
-    iniciar();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { iniciar(); });
+  else iniciar();
 })();

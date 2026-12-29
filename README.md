@@ -8,9 +8,11 @@ El sitio público permite usar la aplicación. El código, el diseño, el nombre
 
 Cuando hay una versión nueva publicada, Polar muestra un aviso dentro de la app: «Hay una nueva actualización de Polar», con el botón Actualizar. La app no se recarga sola, para no perder un cálculo a medias. El toque en Actualizar carga la versión nueva y conserva la sesión, la configuración y el historial.
 
-La detección no pide un número de versión a mano. Al abrir la app, al volver a primer plano y cada cierto tiempo, Polar compara los archivos publicados (`index.html`, `app.js`, `styles.css`, `sw.js`, `polar-update.js` y `manifest.json`) con los que está usando. Si cambian, aparece el aviso. Sin conexión no se muestra.
+Al abrir la app, al volver a primer plano y cada cierto tiempo, Polar consulta solo `polar-version.json`. Si ese id es distinto del que el usuario aceptó, aparece el aviso. La copia en uso sigue en el caché hasta que toca Actualizar, así no se mezclan archivos viejos y nuevos. Sin conexión no se muestra el aviso y la app abre con lo ya guardado.
 
-Si cambias la lista de archivos del service worker, conviene subir `CACHE_NAME` en `sw.js` (ahora `polar-elite-cache-v23`) y el `?v=` de `index.html`, para vaciar cachés viejas. Eso no hace falta para que el aviso detecte el cambio.
+Antes de publicar, ejecuta `node scripts/stamp-version.js` para que `polar-version.json` cambie con los archivos. Si no se ejecuta y los archivos sí cambian, el aviso puede no aparecer. Si cambias la lista del service worker, sube también `CACHE_NAME` en `sw.js` (ahora `polar-elite-cache-v24`).
+
+Los pasos de servidor para borrar la cuenta están en `supabase/PUBLICAR.txt`.
 
 ## Licencia
 

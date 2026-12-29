@@ -174,7 +174,7 @@ function migrarGlobalSiFalta(base, uid) {
 }
 function borrarDatosLocalesDe(uid) {
   if (uid) {
-    ['polar_config', 'polar_cola_sync', 'polar_config_pendiente', 'citas_polar', 'historial_polar', 'polar_redondeo_activo'].forEach((base) => {
+    ['polar_config', 'polar_cola_sync', 'polar_config_pendiente', 'citas_polar', 'historial_polar', 'polar_redondeo_activo', 'polar_favoritos'].forEach((base) => {
       localStorage.removeItem(base + '_' + uid);
     });
     localStorage.removeItem('polar_nombre_lider_' + uid);
@@ -386,6 +386,7 @@ async function sincronizarDatosNube() {
       if (typeof actualizarVistaHistorial === 'function') actualizarVistaHistorial();
     }
     actualizarRadar();
+    if (typeof renderUltimaDosis === 'function') renderUltimaDosis();
     if (typeof revisarAvatares === 'function') revisarAvatares(true);
   }
 }
@@ -422,43 +423,6 @@ function activarSuscripcionTiempoReal() {
       }
     )
     .subscribe();
-}
-
-async function revisarRegistrosAntiguos() {
-  const userId = localStorage.getItem('polar_user_id');
-  if (!userId || !polarDb) return;
-
-  const fechaLimite = new Date();
-  fechaLimite.setDate(fechaLimite.getDate() - 30);
-  const isoFechaLimite = fechaLimite.toISOString();
-
-  const { data: registrosViejos, error: errorSelect } = await polarDb
-    .from('historial_polar')
-    .select('id, created_at')
-    .eq('paciente_id', userId)
-    .lt('created_at', isoFechaLimite);
-
-  if (errorSelect || !registrosViejos || !registrosViejos.length) return;
-
-  const n = registrosViejos.length;
-  const quierePdf = confirm('Tienes ' + n + ' registros con más de 30 días. ¿Quieres descargar el PDF ahora?');
-  if (quierePdf) {
-    try { generarPDFElite(); } catch (e) { console.error(e); }
-  }
-  const quiereBorrar = confirm('¿Quieres borrar esos ' + n + ' registros de más de 30 días? Si eliges cancelar, se quedan guardados.');
-  if (!quiereBorrar) return;
-
-  const idsBorrar = registrosViejos.map(r => r.id);
-  const { error: errorDelete } = await polarDb
-    .from('historial_polar')
-    .delete()
-    .in('id', idsBorrar);
-
-  if (!errorDelete) {
-    await sincronizarDatosNube();
-  } else {
-    alert('No se pudieron borrar los registros antiguos. Siguen guardados.');
-  }
 }
 
 function verificarSesion() {
@@ -736,7 +700,8 @@ function activarDeshacer(tipo, datosViejos) {
 function deshacerBorrado() {
   if (!backupData) return;
   if (backupData.tipo === 'citas') { 
-      guardarCitas(backupData.datos); 
+      guardarCitas(backupData.datos);
+      sincronizarCitasNube();
       renderCitas(); 
   } 
   else if (backupData.tipo === 'historial') { 
@@ -1488,6 +1453,8 @@ function pintarTodo() {
   actualizarTextosComida();
   actualizarContactosUI();
   renderCitas();
+  renderFavoritos();
+  renderUltimaDosis();
   renderGraficoPicos();
   verificarCitasProximas();
   cargarAvatar();
@@ -1527,6 +1494,7 @@ function adoptarConfigDeUsuario(user) {
   migrarGlobalSiFalta('citas_polar', uid);
   migrarGlobalSiFalta('polar_cola_sync', uid);
   migrarGlobalSiFalta('polar_redondeo_activo', uid);
+  migrarGlobalSiFalta('polar_favoritos', uid);
 }
 async function activarSesion(user, opts) {
   opts = opts || {};
@@ -1540,7 +1508,7 @@ async function activarSesion(user, opts) {
   if (!opts.offline && polarDb) {
     try { await sincronizarDatosNube(); } catch (e) { console.error(e); }
     try { activarSuscripcionTiempoReal(); } catch (e) { console.error(e); }
-    try { await revisarRegistrosAntiguos(); } catch (e) { console.error(e); }
+    try { await sincronizarExtrasNube(user); } catch (e) { console.error(e); }
     if (localStorage.getItem('polar_config_pendiente_' + user.id) === '1') {
       const ok = await sincronizarConfigNube();
       mostrarEstadoConfig(ok ? '' : 'No se pudo subir tu configuración. Reintenta.', !ok);
@@ -1669,7 +1637,8 @@ function agregarCita() {
   citas.push({ id: Date.now(), fecha: f, hora: h, specialist: e }); 
   citas.sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
   
-  guardarCitas(citas); 
+  guardarCitas(citas);
+  sincronizarCitasNube();
   document.getElementById('cita-fecha').value = ''; 
   document.getElementById('cita-hora').value = ''; 
   document.getElementById('cita-especialista').value = ''; 
@@ -1682,7 +1651,8 @@ function borrarCita(id) {
     let citas = leerCitas(); 
     const cv = citas; 
     citas = citas.filter(c => c.id !== id); 
-    guardarCitas(citas); 
+    guardarCitas(citas);
+    sincronizarCitasNube();
     renderCitas(); 
     activarDeshacer('citas', cv);
 }
@@ -1746,19 +1716,7 @@ function verificarCitasProximas() {
     if (cita.fecha === isoHoy) {
       const keyNotif = 'notif_cita_' + (localStorage.getItem('polar_user_id') || 'local') + '_' + cita.fecha + '_' + cita.hora;
       if (!localStorage.getItem(keyNotif)) {
-        if (Notification.permission !== "granted") {
-          Notification.requestPermission();
-        }
-
-        if ("Notification" in window && Notification.permission === "granted") {
-          navigator.serviceWorker.ready.then(registration => {
-            registration.showNotification('Cita hoy', {
-              body: `Hoy tienes cita con ${cita.specialist || cita.especialista} a las ${cita.hora}.`,
-              icon: "polar-logo.png",
-              vibrate: [200, 100, 200, 100, 200]
-            });
-          });
-        }
+        avisarCitaHoy(cita);
         localStorage.setItem(keyNotif, 'enviada');
       }
     }
@@ -1859,6 +1817,18 @@ function resumenMesPdf(items) {
     const promedio = Math.round(glucosas.reduce((suma, v) => suma + v, 0) / glucosas.length);
     texto += ' · Glucosa promedio ' + promedio + ' mg/dL';
   }
+  const rango = rangoMetaUsuario();
+  if (rango && glucosas.length) {
+    let enRango = 0;
+    let altas = 0;
+    let bajas = 0;
+    glucosas.forEach((g) => {
+      if (g < rango.lo) bajas++;
+      else if (g > rango.hi) altas++;
+      else enRango++;
+    });
+    texto += ' · En rango ' + enRango + ' · Altas ' + altas + ' · Bajas ' + bajas;
+  }
   return texto;
 }
 
@@ -1903,8 +1873,16 @@ function pxPorMmPdf(mm) {
   return mm * 96 / 25.4;
 }
 
+function nombrePacientePdf() {
+  const uid = localStorage.getItem('polar_user_id') || '';
+  const nombre = (uid && localStorage.getItem('polar_nombre_lider_' + uid)) || '';
+  if (nombre && nombre !== 'Perfil') return nombre;
+  return localStorage.getItem('polar_rol') || 'Paciente';
+}
+
 function htmlEncabezadoReportePdf() {
   let html = `<h1 style="color: #088387; text-align: center; font-size: 26px; margin-bottom: 5px; font-weight: 900; text-transform: uppercase;">Reporte Clínico Polar</h1>`;
+  html += `<p style="text-align: center; font-size: 15px; margin-bottom: 4px; color: #2C3A40; font-weight: 800;">Paciente: ${escapeHtml(nombrePacientePdf())}</p>`;
   html += `<p style="text-align: center; font-size: 13px; margin-bottom: 25px; color: #555;">Generado el: ${escapeHtml(new Date().toLocaleDateString())}</p>`;
   html += `<div style="background: #F0F6F7; padding: 16px; border-radius: 12px; margin-bottom: 25px; border-left: 6px solid #088387;">
       <h3 style="color: #088387; margin-bottom: 12px; font-size: 18px; margin-top:0; font-weight: 900;">Esquema Médico Actual</h3>
@@ -2363,6 +2341,7 @@ function guardarDosisAplicada(e, dosis, glucosa, carbos, tipoComida, carbosBase,
   setTendencia('estable', true); 
 
   actualizarRadar();
+  renderUltimaDosis();
   switchTab('home');
 }
 
@@ -2844,6 +2823,180 @@ function calcular(esNav = false) {
   resDiv.style.display = "block"; 
   despertarPolar();
   if (!esNav) mostrarApoyoPolar();
+}
+
+function leerFavoritos() { return leerJsonUsuario('polar_favoritos', []); }
+function guardarFavoritosLocal(v) { guardarJsonUsuario('polar_favoritos', v); }
+
+function renderFavoritos() {
+  const fila = document.getElementById('favoritos-fila');
+  if (!fila) return;
+  const lista = leerFavoritos();
+  fila.replaceChildren();
+  lista.forEach((fav) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'fav-chip';
+    btn.textContent = fav.nombre + ' · ' + fav.carbos + ' g';
+    btn.addEventListener('click', function () { cargarFavorito(fav.id); });
+    fila.appendChild(btn);
+  });
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'fav-chip fav-chip-add';
+  add.textContent = lista.length ? 'Guardar' : 'Guardar comida';
+  add.addEventListener('click', guardarFavoritoActual);
+  fila.appendChild(add);
+}
+
+function cargarFavorito(id) {
+  const fav = leerFavoritos().find((f) => String(f.id) === String(id));
+  const input = document.getElementById('carbos');
+  if (!fav || !input) return;
+  input.value = String(fav.carbos);
+  if (typeof actualizarDesgloseCarbos === 'function') actualizarDesgloseCarbos();
+  input.focus();
+}
+
+function guardarFavoritoActual() {
+  const input = document.getElementById('carbos');
+  const lectura = leerEntradaNumerica(input ? input.value : '');
+  if (!lectura || lectura.vacio || lectura.invalido || lectura.negativo || !(lectura.valor > 0)) {
+    alert('Escribe los carbohidratos de esta comida para guardarla.');
+    return;
+  }
+  const nombre = (prompt('Nombre de esta comida:') || '').trim();
+  if (!nombre) return;
+  const lista = leerFavoritos();
+  if (lista.length >= 12) {
+    alert('Puedes guardar hasta 12 comidas favoritas.');
+    return;
+  }
+  lista.push({ id: Date.now(), nombre: nombre.slice(0, 40), carbos: lectura.valor });
+  guardarFavoritosLocal(lista);
+  renderFavoritos();
+  sincronizarFavoritosNube();
+}
+
+function renderUltimaDosis() {
+  const el = document.getElementById('ultima-dosis');
+  if (!el) return;
+  const historial = leerHistorial();
+  if (!historial.length) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  const ultimo = historial[historial.length - 1];
+  const cuando = ultimo.fecha || '';
+  const dosis = ultimo.dosis;
+  el.hidden = false;
+  el.textContent = 'Última dosis guardada: ' + dosis + ' U · ' + cuando;
+}
+
+function avisarCitaHoy(cita) {
+  try {
+    if (!('Notification' in window) || typeof Notification === 'undefined') return;
+    const pedir = Notification.permission !== 'granted' && typeof Notification.requestPermission === 'function'
+      ? Notification.requestPermission()
+      : Promise.resolve(Notification.permission);
+    Promise.resolve(pedir).then(function (permiso) {
+      if (permiso !== 'granted' && Notification.permission !== 'granted') return;
+      if (!navigator.serviceWorker || !navigator.serviceWorker.ready) return;
+      return navigator.serviceWorker.ready.then(function (registration) {
+        if (!registration || typeof registration.showNotification !== 'function') return;
+        return registration.showNotification('Cita hoy', {
+          body: 'Hoy tienes cita con ' + (cita.specialist || cita.especialista) + ' a las ' + cita.hora + '.',
+          icon: 'polar-logo.png',
+          vibrate: [200, 100, 200, 100, 200]
+        });
+      });
+    }).catch(function () {});
+  } catch (e) {}
+}
+
+async function sincronizarCitasNube() {
+  const uid = localStorage.getItem('polar_user_id');
+  if (!uid || !polarDb || !polarDb.auth) return false;
+  try {
+    const { error } = await polarDb.auth.updateUser({ data: { citas_polar: leerCitas() } });
+    return !error;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function sincronizarFavoritosNube() {
+  const uid = localStorage.getItem('polar_user_id');
+  if (!uid || !polarDb || !polarDb.auth) return false;
+  try {
+    const { error } = await polarDb.auth.updateUser({ data: { favoritos_polar: leerFavoritos() } });
+    return !error;
+  } catch (e) {
+    return false;
+  }
+}
+
+function fusionarPorId(locales, remotos) {
+  const mapa = new Map();
+  (Array.isArray(remotos) ? remotos : []).forEach((item) => {
+    if (item && item.id != null) mapa.set(String(item.id), item);
+  });
+  (Array.isArray(locales) ? locales : []).forEach((item) => {
+    if (item && item.id != null && !mapa.has(String(item.id))) mapa.set(String(item.id), item);
+  });
+  return Array.from(mapa.values());
+}
+
+async function sincronizarExtrasNube(user) {
+  const meta = (user && user.user_metadata) || {};
+  const citasLocal = leerCitas();
+  const favLocal = leerFavoritos();
+  const citas = fusionarPorId(citasLocal, meta.citas_polar);
+  const favs = fusionarPorId(favLocal, meta.favoritos_polar);
+  guardarCitas(citas);
+  guardarFavoritosLocal(favs);
+  renderCitas();
+  renderFavoritos();
+  if (citasLocal.length || (Array.isArray(meta.citas_polar) && meta.citas_polar.length)) await sincronizarCitasNube();
+  if (favLocal.length || (Array.isArray(meta.favoritos_polar) && meta.favoritos_polar.length)) await sincronizarFavoritosNube();
+}
+
+async function borrarCuentaPolar() {
+  const aviso = 'Esto borra tu cuenta de Polar y tus datos: historial, configuración, citas y favoritos. No se puede deshacer.';
+  if (!confirm(aviso)) return;
+  const clave = prompt('Para confirmar, escribe la contraseña de tu cuenta:');
+  if (clave === null) return;
+  const texto = String(clave).trim();
+  const email = localStorage.getItem('polar_rol');
+  const uid = localStorage.getItem('polar_user_id');
+  if (!email || !texto || !polarDb || !uid) {
+    alert('No se pudo verificar la contraseña. No se borró nada.');
+    return;
+  }
+  const { error: errorClave } = await polarDb.auth.signInWithPassword({ email: email, password: texto });
+  if (errorClave) {
+    alert('La contraseña no coincide. No se borró nada.');
+    return;
+  }
+  try {
+    if (!polarDb.functions || typeof polarDb.functions.invoke !== 'function') {
+      alert('El borrado de cuenta todavía no está disponible en el servidor. No se borró nada.');
+      return;
+    }
+    const { data, error } = await polarDb.functions.invoke('delete-account', { body: { confirm: true } });
+    if (error || (data && data.error)) {
+      alert('No se pudo borrar la cuenta en el servidor. Tus datos siguen guardados.');
+      return;
+    }
+  } catch (e) {
+    alert('No se pudo borrar la cuenta en el servidor. Tus datos siguen guardados.');
+    return;
+  }
+  try { await polarDb.auth.signOut(); } catch (e) {}
+  borrarDatosLocalesDe(uid);
+  verificarSesion();
+  alert('Tu cuenta se borró.');
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.POLAR_NO_SW) { 

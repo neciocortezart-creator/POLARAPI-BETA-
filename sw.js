@@ -5,11 +5,10 @@
  * del código, el diseño, el nombre «Polar» o los recursos sin autorización escrita.
  * Ver LICENSE.
  */
-const CACHE_NAME = 'polar-elite-cache-v23';
-// v23 sustituye a las cachés anteriores.
-// Las versiones anteriores a v23 se recargan solas al activar, para que
-// quien aún no tiene el aviso pase a esta versión. Desde v23 el aviso
-// pide confirmación y no se recarga sin el toque en Actualizar.
+const CACHE_NAME = 'polar-elite-cache-v24';
+// v24: la copia en uso sale siempre del mismo caché, para no mezclar
+// archivos viejos y nuevos. La versión publicada se consulta en
+// polar-version.json. El service worker nuevo espera el toque en Actualizar.
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -19,11 +18,11 @@ const ASSETS_TO_CACHE = [
   './icon-512.png',
   './icon-maskable-512.png',
   './styles.css',
-  './styles.css?v=23',
+  './styles.css?v=24',
   './app.js',
-  './app.js?v=23',
+  './app.js?v=24',
   './polar-update.js',
-  './polar-update.js?v=23',
+  './polar-update.js?v=24',
   './supabase.js',
   './html2pdf.bundle.min.js',
   'https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap'
@@ -34,9 +33,11 @@ function versionDeCache(nombre) {
   return m ? Number(m[1]) : 0;
 }
 
-// 1. INSTALACIÓN: si un recurso falla, no se cae toda la instalación
+function esConsultaVersion(url) {
+  return /\/polar-version\.json$/i.test(url.pathname);
+}
+
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       Promise.all(ASSETS_TO_CACHE.map((url) => {
@@ -50,8 +51,6 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// 2. ACTIVACIÓN: borra cachés viejas. Solo recarga sola si venía de una
-//    versión anterior al aviso (v22 o menos). Si no, avisa a la página.
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
@@ -62,8 +61,6 @@ self.addEventListener('activate', (event) => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const migrarSinAviso = viejas.some((n) => versionDeCache(n) < 23);
     if (migrarSinAviso) {
-      // navigate() dentro de activate es rechazado por Chrome ("Cannot navigate to URL")
-      // hasta que el evento termina. Se dispara justo después, sin esperarlo aquí.
       const recargar = () => {
         for (const client of windows) {
           if (typeof client.navigate !== 'function') continue;
@@ -85,12 +82,11 @@ self.addEventListener('message', (event) => {
   if (data && data.type === 'POLAR_SKIP_WAITING') self.skipWaiting();
 });
 
-// 3. FETCH
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;                       // nunca interceptar POST (login, etc.)
+  if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.hostname.includes('supabase.co')) return;       // Supabase siempre directo a la red
+  if (url.hostname.includes('supabase.co')) return;
 
   const guardar = (res) => {
     if (res && (res.status === 200 || res.type === 'opaque')) {
@@ -101,21 +97,39 @@ self.addEventListener('fetch', (event) => {
   };
 
   if (url.origin === self.location.origin) {
-    // Red primero y sin caché HTTP: GitHub Pages manda max-age=600 y, si no,
-    // el teléfono seguiría viendo el app.js truncado.
-    const fresco = new Request(req.url, { cache: 'reload', credentials: 'same-origin' });
-    event.respondWith(
-      fetch(fresco).then(guardar).catch(() =>
-        caches.match(req).then((r) => r || caches.match('./index.html'))
-      )
-    );
+    if (esConsultaVersion(url)) {
+      event.respondWith(
+        fetch(new Request(req.url, { cache: 'no-store', credentials: 'same-origin' })).catch(() =>
+          new Response('', { status: 503, statusText: 'Sin version' })
+        )
+      );
+      return;
+    }
+
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const enCache = await cache.match(req);
+      if (enCache) return enCache;
+      const porRuta = await cache.match(url.pathname);
+      if (porRuta) return porRuta;
+      try {
+        const fresco = await fetch(new Request(req.url, { cache: 'reload', credentials: 'same-origin' }));
+        return guardar(fresco);
+      } catch (e) {
+        const respaldo = await caches.match(req);
+        if (respaldo) return respaldo;
+        if (req.mode === 'navigate' || (req.headers.get('accept') || '').indexOf('text/html') >= 0) {
+          const html = await caches.match('./index.html') || await caches.match('./');
+          if (html) return html;
+        }
+        return new Response('', { status: 503, statusText: 'Sin conexion' });
+      }
+    })());
   } else {
-    // Librerías externas: caché primero
     event.respondWith(caches.match(req).then((r) => r || fetch(req).then(guardar)));
   }
 });
 
-// 4. NOTIFICACIONES PUSH
 self.addEventListener('push', (event) => {
   let data = { title: 'Alerta Polar', body: 'Notificación del sistema Polar', icon: 'icon-192.png' };
   if (event.data) {
