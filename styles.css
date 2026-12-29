@@ -555,3 +555,47 @@ button:disabled { opacity: .45; }
   break-inside: avoid;
   page-break-inside: avoid;
 }
+
+/* Aviso de actualización: barra compacta, sin tapar el cálculo. */
+#polar-aviso-update {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  z-index: 100002;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 496px;
+  margin: 0 auto;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--white);
+  color: var(--text-primary);
+  border: 1px solid var(--input-border);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+}
+#polar-aviso-update[hidden] { display: none !important; }
+#polar-aviso-update p {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+#polar-btn-actualizar {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--turquoise-strong);
+  color: var(--btn-text);
+  font-weight: 900;
+  font-size: 14px;
+  cursor: pointer;
+}
+#polar-btn-actualizar:disabled { opacity: 0.7; }

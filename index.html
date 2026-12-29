@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=22">
+  <link rel="stylesheet" href="styles.css?v=23">
 
   <style>
     /* Área táctil amplia y respuesta instantánea al toque en iPhone */
@@ -60,6 +60,10 @@
 </head>
 <body>
 <div id="polar-boot-error" role="alert"><div id="polar-boot-error-txt"></div><button type="button" onclick="location.reload()">Recargar</button></div>
+<div id="polar-aviso-update" hidden role="status" aria-live="polite">
+  <p>Hay una nueva actualización de Polar</p>
+  <button type="button" id="polar-btn-actualizar">Actualizar</button>
+</div>
 <script>
 /* Vigilante de arranque: si app.js no corre o se cae, igual muestra el login y el error */
 (function(){
@@ -670,7 +674,8 @@
 </div>
 
 <!-- LÓGICA DE LA APP -->
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
+<script src="polar-update.js?v=23"></script>
 
 <!-- CIERRE INMEDIATO Y DESENFOQUE PROFESIONAL -->
 <script>

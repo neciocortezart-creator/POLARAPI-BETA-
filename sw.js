@@ -5,9 +5,11 @@
  * del código, el diseño, el nombre «Polar» o los recursos sin autorización escrita.
  * Ver LICENSE.
  */
-const CACHE_NAME = 'polar-elite-cache-v22';
-// v22 sustituye a las cachés anteriores.
-// Al activarse se borran las demás para que la PWA de iOS/Safari cargue esta versión.
+const CACHE_NAME = 'polar-elite-cache-v23';
+// v23 sustituye a las cachés anteriores.
+// Las versiones anteriores a v23 se recargan solas al activar, para que
+// quien aún no tiene el aviso pase a esta versión. Desde v23 el aviso
+// pide confirmación y no se recarga sin el toque en Actualizar.
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -17,13 +19,20 @@ const ASSETS_TO_CACHE = [
   './icon-512.png',
   './icon-maskable-512.png',
   './styles.css',
-  './styles.css?v=22',
+  './styles.css?v=23',
   './app.js',
-  './app.js?v=22',
+  './app.js?v=23',
+  './polar-update.js',
+  './polar-update.js?v=23',
   './supabase.js',
   './html2pdf.bundle.min.js',
   'https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap'
 ];
+
+function versionDeCache(nombre) {
+  const m = String(nombre || '').match(/polar-elite-cache-v(\d+)/);
+  return m ? Number(m[1]) : 0;
+}
 
 // 1. INSTALACIÓN: si un recurso falla, no se cae toda la instalación
 self.addEventListener('install', (event) => {
@@ -41,8 +50,8 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// 2. ACTIVACIÓN: borra cualquier caché que no sea v22 y recarga las ventanas
-//    que seguían mostrando una versión anterior.
+// 2. ACTIVACIÓN: borra cachés viejas. Solo recarga sola si venía de una
+//    versión anterior al aviso (v22 o menos). Si no, avisa a la página.
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
@@ -51,17 +60,29 @@ self.addEventListener('activate', (event) => {
     await self.clients.claim();
     if (!viejas.length) return;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    // navigate() dentro de activate es rechazado por Chrome ("Cannot navigate to URL")
-    // hasta que el evento termina. Se dispara justo después, sin esperarlo aquí.
-    const recargar = () => {
-      for (const client of windows) {
-        if (typeof client.navigate !== 'function') continue;
-        const destino = new URL('./index.html', client.url).href;
-        client.navigate(destino).catch((e) => console.warn('No se pudo recargar', destino, String(e)));
-      }
-    };
-    setTimeout(recargar, 0);
+    const migrarSinAviso = viejas.some((n) => versionDeCache(n) < 23);
+    if (migrarSinAviso) {
+      // navigate() dentro de activate es rechazado por Chrome ("Cannot navigate to URL")
+      // hasta que el evento termina. Se dispara justo después, sin esperarlo aquí.
+      const recargar = () => {
+        for (const client of windows) {
+          if (typeof client.navigate !== 'function') continue;
+          const destino = new URL('./index.html', client.url).href;
+          client.navigate(destino).catch((e) => console.warn('No se pudo recargar', destino, String(e)));
+        }
+      };
+      setTimeout(recargar, 0);
+      return;
+    }
+    for (const client of windows) {
+      try { client.postMessage({ type: 'POLAR_ACTUALIZACION_LISTA', cache: CACHE_NAME }); } catch (e) {}
+    }
   })());
+});
+
+self.addEventListener('message', (event) => {
+  const data = event && event.data;
+  if (data && data.type === 'POLAR_SKIP_WAITING') self.skipWaiting();
 });
 
 // 3. FETCH

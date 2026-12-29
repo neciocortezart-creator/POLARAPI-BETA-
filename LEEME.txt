@@ -9,10 +9,11 @@ Cambios:
 
 Instalación:
 1. Guardar una copia de la versión publicada.
-2. Reemplazar los archivos del sitio por los de esta carpeta, usando estos nombres exactos: index.html, app.js, sw.js, manifest.json, styles.css, polar-logo.png, supabase.js.
+2. Reemplazar los archivos del sitio por los de esta carpeta, usando estos nombres exactos: index.html, app.js, polar-update.js, sw.js, manifest.json, styles.css, polar-logo.png, supabase.js.
 3. Mantener el MISMO dominio y ruta de la app. La configuración guardada pertenece al navegador y origen actuales; no se transfiere al abrir otro sitio o borrar sus datos.
 4. Abrir la app con internet, cerrar y volver a abrir para completar la actualización. Confirmar los valores personales en Configuración. Después probar en modo avión.
 5. No borrar los datos de la app ni desinstalarla para actualizar. La primera carga requiere conexión para instalar el caché. Servir por HTTPS (o localhost para pruebas).
+6. Tras publicar, quien ya tenga Polar verá «Hay una nueva actualización de Polar» y podrá tocar Actualizar. No hace falta cambiar un número de versión para que el aviso aparezca: se comparan los archivos publicados. Si cambias la lista del caché del service worker, sube CACHE_NAME en sw.js.
 
 Verificación realizada:
 - Sintaxis JavaScript de app y service worker.
